@@ -1,66 +1,95 @@
 <template>
-    <div class="min-h-screen bg-slate-900 text-slate-100 p-8 font-sans">
-        <!-- PANTALLA DE ACCESO POR ROL -->
-        <div v-if="!currentUser" class="max-w-md mx-auto mt-12 bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-5">
+    <div class="min-h-screen bg-slate-900 text-slate-100 p-6 sm:p-8 font-sans">
+        <!-- PANTALLA DE LOGIN Y REGISTRO -->
+        <div v-if="!currentUser" class="max-w-md mx-auto mt-10 bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-5">
             <div class="text-center">
                 <h1 class="text-3xl font-bold text-indigo-400">QuizCloud</h1>
                 <p class="text-slate-400 text-sm mt-1">
-                    {{ pendingQuizId ? `Ingresa como estudiante para contestar el examen #${pendingQuizId}` : 'Selecciona tu rol para continuar' }}
+                    {{ authMode === 'login' ? 'Inicia sesión con tu cuenta' : 'Crea tu cuenta de Profesor o Estudiante' }}
                 </p>
             </div>
 
             <div class="grid grid-cols-2 gap-2">
                 <button
                     type="button"
-                    @click="loginForm.role = 'student'"
-                    :class="loginForm.role === 'student' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400'"
-                    class="py-2.5 rounded-lg text-sm font-semibold border border-slate-700"
+                    @click="switchAuthMode('login')"
+                    :class="authMode === 'login' ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-slate-400'"
+                    class="py-2 rounded-lg text-sm font-semibold border border-slate-700"
                 >
-                    Estudiante
+                    Iniciar sesión
                 </button>
                 <button
                     type="button"
-                    @click="loginForm.role = 'teacher'"
-                    :class="loginForm.role === 'teacher' ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-slate-400'"
-                    class="py-2.5 rounded-lg text-sm font-semibold border border-slate-700"
+                    @click="switchAuthMode('register')"
+                    :class="authMode === 'register' ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-slate-400'"
+                    class="py-2 rounded-lg text-sm font-semibold border border-slate-700"
                 >
-                    Profesor
+                    Crear cuenta
+                </button>
+            </div>
+
+            <!-- selector de rol solo cuando se registra -->
+            <div v-if="authMode === 'register'" class="grid grid-cols-2 gap-2">
+                <button
+                    type="button"
+                    @click="authForm.role = 'student'"
+                    :class="authForm.role === 'student' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400'"
+                    class="py-2 rounded-lg text-sm font-semibold border border-slate-700"
+                >
+                    Soy Estudiante
+                </button>
+                <button
+                    type="button"
+                    @click="authForm.role = 'teacher'"
+                    :class="authForm.role === 'teacher' ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-slate-400'"
+                    class="py-2 rounded-lg text-sm font-semibold border border-slate-700"
+                >
+                    Soy Profesor
                 </button>
             </div>
 
             <div class="space-y-3">
                 <input
-                    v-model="loginForm.name"
+                    v-if="authMode === 'register'"
+                    v-model="authForm.name"
                     type="text"
-                    placeholder="Tu nombre completo"
+                    placeholder="Nombre completo"
                     class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
                 />
                 <input
-                    v-model="loginForm.email"
+                    v-model="authForm.email"
                     type="email"
-                    placeholder="Tu correo electrónico"
+                    placeholder="Correo electrónico"
+                    class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
+                />
+                <input
+                    v-model="authForm.password"
+                    type="password"
+                    placeholder="Contraseña (mínimo 4 caracteres)"
+                    @keyup.enter="submitAuth"
                     class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
                 />
             </div>
 
-            <p v-if="loginError" class="text-sm text-rose-400">{{ loginError }}</p>
+            <p v-if="authError" class="text-sm text-rose-400">{{ authError }}</p>
 
             <button
                 type="button"
-                :disabled="isLoggingIn"
-                @click="enterApp"
+                :disabled="isAuthenticating"
+                @click="submitAuth"
                 class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold"
             >
-                {{ isLoggingIn ? 'Entrando...' : 'Entrar a QuizCloud' }}
+                {{ isAuthenticating ? 'Validando...' : authMode === 'login' ? 'Entrar' : 'Registrarme' }}
             </button>
         </div>
 
+        <!-- APLICACION PRINCIPAL -->
         <div v-else class="max-w-4xl mx-auto space-y-8">
             <header class="border-b border-slate-700 pb-4 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
                 <div>
                     <h1 class="text-3xl font-bold text-indigo-400">QuizCloud</h1>
                     <p class="text-slate-400 text-sm">
-                        {{ currentUser.role === 'teacher' ? 'Diseñar Cuestionario 📑' : 'Resolver Cuestionarios 📝' }}
+                        {{ currentUser.role === 'teacher' ? 'Panel de Profesor 📑' : 'Panel de Estudiante 📝' }}
                     </p>
                 </div>
 
@@ -68,11 +97,19 @@
                     <template v-if="currentUser.role === 'teacher'">
                         <button
                             type="button"
+                            @click="activeTab = 'groups'"
+                            :class="activeTab === 'groups' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'"
+                            class="px-4 py-2 rounded-lg text-sm font-medium"
+                        >
+                            Mis Grupos ({{ groups.length }})
+                        </button>
+                        <button
+                            type="button"
                             @click="activeTab = 'manage'"
                             :class="activeTab === 'manage' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'"
                             class="px-4 py-2 rounded-lg text-sm font-medium"
                         >
-                            Mis Cuestionarios
+                            Cuestionarios ({{ quizzes.length }})
                         </button>
                         <button
                             type="button"
@@ -80,7 +117,7 @@
                             :class="activeTab === 'history' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'"
                             class="px-4 py-2 rounded-lg text-sm font-medium"
                         >
-                            Resultados ({{ visibleAttempts.length }})
+                            Resultados ({{ attempts.length }})
                         </button>
                     </template>
 
@@ -91,7 +128,7 @@
                             :class="activeTab === 'take' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'"
                             class="px-4 py-2 rounded-lg text-sm font-medium"
                         >
-                            Contestar
+                            Grupos y Exámenes
                         </button>
                         <button
                             type="button"
@@ -99,12 +136,12 @@
                             :class="activeTab === 'history' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'"
                             class="px-4 py-2 rounded-lg text-sm font-medium"
                         >
-                            Mis Resultados ({{ visibleAttempts.length }})
+                            Mis Resultados ({{ attempts.length }})
                         </button>
                     </template>
 
                     <span class="text-xs text-slate-400 px-2">
-                        {{ currentUser.name }} ({{ currentUser.role === 'teacher' ? 'Profesor' : 'Estudiante' }})
+                        {{ currentUser.name }}
                     </span>
                     <button
                         type="button"
@@ -116,78 +153,201 @@
                 </nav>
             </header>
 
-            <!-- VISTA PROFESOR: CREAR Y GESTIONAR -->
-            <div v-if="activeTab === 'manage' && currentUser.role === 'teacher'" class="space-y-8">
+            <!-- ==================== VISTA PROFESOR: GRUPOS ==================== -->
+            <div v-if="activeTab === 'groups' && currentUser.role === 'teacher'" class="space-y-8">
                 <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
-                    <h2 class="text-xl font-semibold text-white">Crear Nuevo Cuestionario</h2>
-                    <div class="grid gap-4">
+                    <h2 class="text-xl font-semibold text-white">Crear Nuevo Grupo</h2>
+                    <div class="grid gap-3">
                         <input
-                            v-model="newQuiz.title"
+                            v-model="newGroup.name"
                             type="text"
-                            placeholder="Título del examen (ej. Parcial 1 Cómputo en la Nube)"
+                            placeholder="Nombre del grupo (ej. Cómputo en la Nube 7A)"
                             class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
                         />
-                        <textarea
-                            v-model="newQuiz.description"
-                            placeholder="Descripción o instrucciones para el alumno..."
-                            class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
-                        ></textarea>
-                    </div>
-                    <div v-for="(q, qIndex) in newQuiz.questions" :key="qIndex" class="p-4 bg-slate-900 rounded-lg border border-slate-700 space-y-3">
-                        <div class="flex justify-between items-center">
-                            <span class="font-medium text-indigo-300">Pregunta {{ qIndex + 1 }}</span>
-                        </div>
                         <input
-                            v-model="q.question_text"
+                            v-model="newGroup.description"
                             type="text"
-                            placeholder="Escribe la pregunta aquí..."
-                            class="w-full p-2 rounded bg-slate-800 border border-slate-600 text-white"
+                            placeholder="Descripción corta (opcional)"
+                            class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
                         />
-                        <div class="space-y-2 pl-4 border-l-2 border-indigo-500">
-                            <div v-for="(opt, oIndex) in q.options" :key="oIndex" class="flex items-center gap-3">
-                                <input
-                                    type="radio"
-                                    :name="'correct-' + qIndex"
-                                    :checked="opt.is_correct"
-                                    @change="setCorrectOption(qIndex, oIndex)"
-                                />
-                                <input
-                                    v-model="opt.option_text"
-                                    type="text"
-                                    :placeholder="'Opción ' + (oIndex + 1)"
-                                    class="flex-1 p-2 rounded bg-slate-800 border border-slate-700 text-sm text-white"
-                                />
-                                <span v-if="opt.is_correct" class="text-xs text-emerald-400 font-semibold">Correcta</span>
-                            </div>
-                        </div>
                     </div>
-                    <div class="flex gap-4 pt-2">
-                        <button @click="addQuestion" type="button" class="px-4 py-2 rounded bg-slate-700 hover:bg-slate-600 text-sm font-medium">
-                            Agregar Pregunta
-                        </button>
-                        <button @click="saveQuiz" :disabled="isSaving" type="button" class="px-6 py-2 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold">
-                            {{ isSaving ? 'Guardando...' : 'Guardar Cuestionario 🔄' }}
-                        </button>
-                    </div>
-                    <p v-if="feedback" :class="isError ? 'text-rose-400' : 'text-emerald-400'" class="text-sm pt-2">{{ feedback }}</p>
+                    <button
+                        type="button"
+                        :disabled="isCreatingGroup"
+                        @click="createGroup"
+                        class="px-6 py-2 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold"
+                    >
+                        {{ isCreatingGroup ? 'Creando...' : 'Crear Grupo' }}
+                    </button>
+                    <p v-if="groupFeedback" :class="groupIsError ? 'text-rose-400' : 'text-emerald-400'" class="text-sm">
+                        {{ groupFeedback }}
+                    </p>
                 </section>
 
                 <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
-                    <h2 class="text-xl font-semibold text-white">Cuestionarios Diseñados({{ quizzes.length }})</h2>
-                    <div v-if="quizzes.length === 0" class="text-slate-400 text-sm">Cargando cuestionarios...</div>
-                    <div class="grid gap-3">
-                        <div v-for="quiz in quizzes" :key="quiz.id" class="p-4 bg-slate-900 rounded-lg border border-slate-700 flex justify-between items-center">
+                    <h2 class="text-xl font-semibold text-white">Mis Grupos ({{ groups.length }})</h2>
+                    <div v-if="groups.length === 0" class="text-sm text-slate-400">
+                        Todavía no tienes grupos. Crea uno arriba para empezar a subir exámenes.
+                    </div>
+                    <div v-else class="grid gap-3">
+                        <div
+                            v-for="group in groups"
+                            :key="group.id"
+                            class="p-4 bg-slate-900 rounded-lg border border-slate-700 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3"
+                        >
                             <div>
-                                <h3 class="font-bold text-indigo-300">{{ quiz.title }}</h3>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h3 class="font-bold text-indigo-300">{{ group.name }}</h3>
+                                    <span class="px-2.5 py-0.5 rounded bg-indigo-950 border border-indigo-700 text-xs font-mono text-indigo-200">
+                                        Código: {{ group.code }}
+                                    </span>
+                                </div>
+                                <p v-if="group.description" class="text-sm text-slate-400 mt-1">{{ group.description }}</p>
+                                <p class="text-xs text-slate-500 mt-1">
+                                    {{ group.student_count }} alumnos · {{ group.quiz_count }} exámenes
+                                </p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button
+                                    type="button"
+                                    @click="copyGroupCode(group.code)"
+                                    class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-slate-200"
+                                >
+                                    {{ copiedCode === group.code ? '¡Copiado!' : 'Copiar código' }}
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="goCreateQuizForGroup(group.id)"
+                                    class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white"
+                                >
+                                    + Examen
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="deleteGroup(group.id, group.name)"
+                                    class="px-3 py-1.5 rounded bg-rose-900 hover:bg-rose-800 text-xs text-rose-200"
+                                >
+                                    Eliminar
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- ==================== VISTA PROFESOR: CUESTIONARIOS ==================== -->
+            <div v-else-if="activeTab === 'manage' && currentUser.role === 'teacher'" class="space-y-8">
+                <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
+                    <h2 class="text-xl font-semibold text-white">Crear Nuevo Cuestionario</h2>
+
+                    <div v-if="groups.length === 0" class="p-4 rounded bg-amber-950/60 border border-amber-700 text-sm text-amber-200">
+                        Primero crea un grupo en la pestaña <strong>Mis Grupos</strong> para poder asignar tu examen.
+                    </div>
+
+                    <template v-else>
+                        <div class="grid gap-4">
+                            <div>
+                                <label class="block text-xs text-slate-400 mb-1">Grupo al que pertenece:</label>
+                                <select
+                                    v-model.number="newQuiz.group_id"
+                                    class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
+                                >
+                                    <option :value="0" disabled>Selecciona un grupo...</option>
+                                    <option v-for="g in groups" :key="g.id" :value="g.id">
+                                        {{ g.name }} ({{ g.code }})
+                                    </option>
+                                </select>
+                            </div>
+                            <input
+                                v-model="newQuiz.title"
+                                type="text"
+                                placeholder="Título del examen (ej. Parcial 1 Cómputo en la Nube)"
+                                class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
+                            />
+                            <textarea
+                                v-model="newQuiz.description"
+                                placeholder="Descripción o instrucciones para el alumno..."
+                                class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
+                            ></textarea>
+                        </div>
+
+                        <div v-for="(q, qIndex) in newQuiz.questions" :key="qIndex" class="p-4 bg-slate-900 rounded-lg border border-slate-700 space-y-3">
+                            <div class="flex justify-between items-center">
+                                <span class="font-medium text-indigo-300">Pregunta {{ qIndex + 1 }}</span>
+                                <button
+                                    v-if="newQuiz.questions.length > 1"
+                                    type="button"
+                                    @click="removeQuestion(qIndex)"
+                                    class="text-xs text-rose-400 hover:text-rose-300"
+                                >
+                                    Quitar
+                                </button>
+                            </div>
+                            <input
+                                v-model="q.question_text"
+                                type="text"
+                                placeholder="Escribe la pregunta aquí..."
+                                class="w-full p-2 rounded bg-slate-800 border border-slate-600 text-white"
+                            />
+                            <div class="space-y-2 pl-4 border-l-2 border-indigo-500">
+                                <div v-for="(opt, oIndex) in q.options" :key="oIndex" class="flex items-center gap-3">
+                                    <input
+                                        type="radio"
+                                        :name="'correct-' + qIndex"
+                                        :checked="opt.is_correct"
+                                        @change="setCorrectOption(qIndex, oIndex)"
+                                    />
+                                    <input
+                                        v-model="opt.option_text"
+                                        type="text"
+                                        :placeholder="'Opción ' + (oIndex + 1)"
+                                        class="flex-1 p-2 rounded bg-slate-800 border border-slate-700 text-sm text-white"
+                                    />
+                                    <span v-if="opt.is_correct" class="text-xs text-emerald-400 font-semibold">Correcta</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex gap-4 pt-2">
+                            <button @click="addQuestion" type="button" class="px-4 py-2 rounded bg-slate-700 hover:bg-slate-600 text-sm font-medium">
+                                Agregar Pregunta
+                            </button>
+                            <button @click="saveQuiz" :disabled="isSaving" type="button" class="px-6 py-2 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold">
+                                {{ isSaving ? 'Guardando...' : 'Guardar Cuestionario' }}
+                            </button>
+                        </div>
+                        <p v-if="feedback" :class="isError ? 'text-rose-400' : 'text-emerald-400'" class="text-sm pt-2">{{ feedback }}</p>
+                    </template>
+                </section>
+
+                <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
+                        <h2 class="text-xl font-semibold text-white">Cuestionarios Diseñados ({{ filteredQuizzes.length }})</h2>
+                        <select
+                            v-model.number="selectedGroupFilter"
+                            class="p-2 rounded bg-slate-900 border border-slate-700 text-sm text-white"
+                        >
+                            <option :value="0">Todos mis grupos</option>
+                            <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+                        </select>
+                    </div>
+
+                    <div v-if="filteredQuizzes.length === 0" class="text-slate-400 text-sm">No hay cuestionarios en este grupo todavía.</div>
+                    <div v-else class="grid gap-3">
+                        <div v-for="quiz in filteredQuizzes" :key="quiz.id" class="p-4 bg-slate-900 rounded-lg border border-slate-700 flex justify-between items-center gap-3">
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h3 class="font-bold text-indigo-300">{{ quiz.title }}</h3>
+                                    <span v-if="quiz.group_name" class="px-2 py-0.5 rounded bg-slate-800 text-xs text-slate-300">
+                                        {{ quiz.group_name }}
+                                    </span>
+                                </div>
                                 <p class="text-sm text-slate-400">{{ quiz.description }}</p>
                             </div>
                             <div class="flex items-center gap-2">
                                 <span class="px-3 py-1 bg-slate-800 rounded text-xs text-slate-300">
-                                    {{ quiz.question_count }} preguntas
+                                    {{ quiz.question_count }} preg.
                                 </span>
-                                <button @click="copyQuizLink(quiz.id)" type="button" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">
-                                    {{ copiedQuizId === quiz.id ? '¡Link copiado!' : 'Copiar link' }}
-                                </button>
                                 <button @click="deleteQuiz(quiz.id, quiz.title)" type="button" class="px-3 py-1.5 rounded bg-rose-900 hover:bg-rose-800 text-xs text-rose-200">
                                     Eliminar
                                 </button>
@@ -197,91 +357,178 @@
                 </section>
             </div>
 
-            <!-- VISTA ALUMNO: CONTESTAR -->
-            <section v-else-if="activeTab === 'take'" class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-5">
-                <h2 class="text-xl font-semibold text-white">Contestar Cuestionario</h2>
-                <p v-if="takeError" class="text-sm text-rose-400">{{ takeError }}</p>
-
-                <div v-if="!activeQuiz" class="space-y-3">
-                    <p class="text-sm text-slate-400">Selecciona un cuestionario disponible para responder:</p>
-                    <div v-if="quizzes.length === 0" class="text-sm text-slate-500">No hay cuestionarios disponibles.</div>
-                    <div v-for="quiz in quizzes" :key="quiz.id" class="p-4 bg-slate-900 rounded-lg border border-slate-700 flex justify-between items-center">
-                        <div>
-                            <h3 class="font-bold text-indigo-300">{{ quiz.title }}</h3>
-                            <p class="text-sm text-slate-400">{{ quiz.description }}</p>
+            <!-- ==================== VISTA ALUMNO: GRUPOS Y EXAMENES ==================== -->
+            <div v-else-if="activeTab === 'take'" class="space-y-6">
+                <!-- si NO esta contestando ningun examen, muestra grupos y lista -->
+                <template v-if="!activeQuiz">
+                    <!-- unirse a un grupo con codigo -->
+                    <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-3">
+                        <h2 class="text-lg font-semibold text-white">Unirme a un grupo</h2>
+                        <div class="flex gap-3">
+                            <input
+                                v-model="joinCode"
+                                type="text"
+                                placeholder="Escribe el código que te dio tu profesor (ej. A7K9P2)"
+                                @keyup.enter="joinGroup"
+                                class="flex-1 p-3 rounded bg-slate-900 border border-slate-700 text-white uppercase"
+                            />
+                            <button
+                                type="button"
+                                :disabled="isJoiningGroup"
+                                @click="joinGroup"
+                                class="px-5 py-2 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold"
+                            >
+                                {{ isJoiningGroup ? 'Uniendo...' : 'Unirme' }}
+                            </button>
                         </div>
-                        <button @click="startQuiz(quiz.id)" type="button" class="px-4 py-2 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white">
-                            Iniciar
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Resultado calificado por el backend -->
-                <div v-else-if="attemptResult" class="space-y-4">
-                    <div class="p-4 bg-slate-900 rounded-lg border border-emerald-600 space-y-1">
-                        <h3 class="text-xl font-bold text-emerald-400">
-                            Calificación: {{ attemptResult.summary.score }} / 100
-                        </h3>
-                        <p class="text-sm text-slate-300">
-                            Alumno: {{ attemptResult.attempt.student_name }} ({{ attemptResult.summary.correct_count }}/{{ attemptResult.summary.total_questions }} correctas)
+                        <p v-if="joinFeedback" :class="joinIsError ? 'text-rose-400' : 'text-emerald-400'" class="text-sm">
+                            {{ joinFeedback }}
                         </p>
-                    </div>
-                    <div v-for="(item, idx) in attemptResult.details" :key="item.question_id" class="p-3 bg-slate-900 rounded-lg border border-slate-700 text-sm">
-                        <p class="font-medium text-white">{{ idx + 1 }}. {{ item.question_text }}</p>
-                        <p :class="item.is_correct ? 'text-emerald-400' : 'text-rose-400'">
-                            Tu respuesta: {{ item.selected_option_text }} ({{ item.is_correct ? 'Correcta' : 'Incorrecta' }})
-                        </p>
-                        <p v-if="!item.is_correct" class="text-emerald-300">Correcta: {{ item.correct_option_text }}</p>
-                    </div>
-                    <div class="flex gap-3">
-                        <button @click="resetAttempt" type="button" class="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold">
-                            Contestar de nuevo
-                        </button>
-                        <button @click="activeQuiz = null" type="button" class="px-4 py-2 rounded bg-slate-700 hover:bg-slate-600 text-sm font-medium">
-                            Ver otros cuestionarios
-                        </button>
-                    </div>
-                </div>
+                    </section>
 
-                <!-- Formulario de preguntas -->
-                <div v-else class="space-y-4">
-                    <div class="flex justify-between items-start gap-4">
-                        <div>
-                            <h3 class="text-lg font-bold text-indigo-300">{{ activeQuiz.title }}</h3>
-                            <p class="text-sm text-slate-400">{{ activeQuiz.description }}</p>
+                    <!-- grupos del estudiante -->
+                    <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
+                        <div class="flex justify-between items-center">
+                            <h2 class="text-lg font-semibold text-white">Mis Grupos ({{ groups.length }})</h2>
+                            <button
+                                v-if="selectedGroupFilter !== 0"
+                                type="button"
+                                @click="selectedGroupFilter = 0"
+                                class="text-xs text-indigo-300 hover:underline"
+                            >
+                                Ver exámenes de todos
+                            </button>
                         </div>
-                        <button @click="activeQuiz = null" type="button" class="text-xs text-slate-400 hover:text-white">
-                            ← Cambiar
+                        <div v-if="groups.length === 0" class="text-sm text-slate-400">
+                            Aún no estás en ningún grupo. Pide el código a tu profesor e ingrésalo arriba.
+                        </div>
+                        <div v-else class="grid sm:grid-cols-2 gap-3">
+                            <button
+                                v-for="g in groups"
+                                :key="g.id"
+                                type="button"
+                                @click="selectedGroupFilter = selectedGroupFilter === g.id ? 0 : g.id"
+                                :class="selectedGroupFilter === g.id ? 'border-emerald-500 bg-slate-900' : 'border-slate-700 bg-slate-900/70'"
+                                class="p-4 rounded-lg border text-left space-y-1 transition"
+                            >
+                                <p class="font-bold text-indigo-300">{{ g.name }}</p>
+                                <p class="text-xs text-slate-400">Prof. {{ g.teacher_name }}</p>
+                                <p class="text-xs text-emerald-400">{{ g.quiz_count }} exámenes disponibles</p>
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- examenes disponibles -->
+                    <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
+                        <h2 class="text-lg font-semibold text-white">Exámenes Disponibles ({{ filteredQuizzes.length }})</h2>
+                        <p v-if="takeError" class="text-sm text-rose-400">{{ takeError }}</p>
+                        <div v-if="filteredQuizzes.length === 0" class="text-sm text-slate-400">
+                            No hay exámenes disponibles en tu selección actual.
+                        </div>
+                        <div v-else class="space-y-3">
+                            <div v-for="quiz in filteredQuizzes" :key="quiz.id" class="p-4 bg-slate-900 rounded-lg border border-slate-700 flex justify-between items-center gap-3">
+                                <div>
+                                    <h3 class="font-bold text-indigo-300">{{ quiz.title }}</h3>
+                                    <p class="text-sm text-slate-400">{{ quiz.description }}</p>
+                                    <p class="text-xs text-slate-500 mt-1">
+                                        {{ quiz.group_name }} · Prof. {{ quiz.teacher_name }} · {{ quiz.question_count }} preguntas
+                                    </p>
+                                </div>
+                                <button @click="startQuiz(quiz.id)" type="button" class="px-4 py-2 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white">
+                                    Iniciar
+                                </button>
+                            </div>
+                        </div>
+                    </section>
+                </template>
+
+                <!-- si YA abrio un examen para resolverlo -->
+                <section v-else class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-5">
+                    <p v-if="takeError" class="text-sm text-rose-400">{{ takeError }}</p>
+
+                    <!-- resultado calificado por el backend -->
+                    <div v-if="attemptResult" class="space-y-4">
+                        <div class="p-4 bg-slate-900 rounded-lg border border-emerald-600 space-y-1">
+                            <h3 class="text-xl font-bold text-emerald-400">
+                                Calificación: {{ attemptResult.summary.score }} / 100
+                            </h3>
+                            <p class="text-sm text-slate-300">
+                                Alumno: {{ attemptResult.attempt.student_name }} ({{ attemptResult.summary.correct_count }}/{{ attemptResult.summary.total_questions }} correctas)
+                            </p>
+                        </div>
+                        <div v-for="(item, idx) in attemptResult.details" :key="item.question_id" class="p-3 bg-slate-900 rounded-lg border border-slate-700 text-sm">
+                            <p class="font-medium text-white">{{ idx + 1 }}. {{ item.question_text }}</p>
+                            <p :class="item.is_correct ? 'text-emerald-400' : 'text-rose-400'">
+                                Tu respuesta: {{ item.selected_option_text }} ({{ item.is_correct ? 'Correcta' : 'Incorrecta' }})
+                            </p>
+                            <p v-if="!item.is_correct" class="text-emerald-300">Correcta: {{ item.correct_option_text }}</p>
+                        </div>
+                        <div class="flex gap-3">
+                            <button @click="resetAttempt" type="button" class="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold">
+                                Contestar de nuevo
+                            </button>
+                            <button @click="exitActiveQuiz" type="button" class="px-4 py-2 rounded bg-slate-700 hover:bg-slate-600 text-sm font-medium">
+                                Volver a mis exámenes
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- formulario del examen -->
+                    <div v-else class="space-y-4">
+                        <div class="flex justify-between items-start gap-4">
+                            <div>
+                                <h3 class="text-xl font-bold text-indigo-300">{{ activeQuiz.title }}</h3>
+                                <p class="text-sm text-slate-400">{{ activeQuiz.description }}</p>
+                                <p v-if="activeQuiz.group_name" class="text-xs text-slate-500 mt-1">
+                                    {{ activeQuiz.group_name }} · Prof. {{ activeQuiz.teacher_name }}
+                                </p>
+                            </div>
+                            <button @click="exitActiveQuiz" type="button" class="text-xs text-slate-400 hover:text-white">
+                                ← Volver
+                            </button>
+                        </div>
+
+                        <div v-for="(q, qIndex) in activeQuiz.questions" :key="q.id" class="p-4 bg-slate-900 rounded-lg border border-slate-700 space-y-2">
+                            <p class="font-medium text-white">{{ qIndex + 1 }}. {{ q.question_text }}</p>
+                            <label v-for="opt in q.options" :key="opt.id" class="flex items-center gap-3 p-2 rounded bg-slate-800 cursor-pointer text-sm">
+                                <input type="radio" :name="'ans-' + q.id" :value="opt.id" v-model="selectedAnswers[q.id]" />
+                                <span>{{ opt.option_text }}</span>
+                            </label>
+                        </div>
+                        <button @click="submitAttempt" :disabled="isSubmitting" type="button" class="px-6 py-2 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold">
+                            {{ isSubmitting ? 'Calificando...' : 'Enviar Respuestas' }}
                         </button>
                     </div>
-                    <input
-                        v-model="studentName"
-                        type="text"
-                        placeholder="Escribe tu nombre completo..."
-                        class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
-                    />
-                    <div v-for="(q, qIndex) in activeQuiz.questions" :key="q.id" class="p-4 bg-slate-900 rounded-lg border border-slate-700 space-y-2">
-                        <p class="font-medium text-white">{{ qIndex + 1 }}. {{ q.question_text }}</p>
-                        <label v-for="opt in q.options" :key="opt.id" class="flex items-center gap-3 p-2 rounded bg-slate-800 cursor-pointer text-sm">
-                            <input type="radio" :name="'ans-' + q.id" :value="opt.id" v-model="selectedAnswers[q.id]" />
-                            <span>{{ opt.option_text }}</span>
-                        </label>
-                    </div>
-                    <button @click="submitAttempt" :disabled="isSubmitting" type="button" class="px-6 py-2 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold">
-                        {{ isSubmitting ? 'Calificando...' : 'Enviar Respuestas' }}
-                    </button>
-                </div>
-            </section>
+                </section>
+            </div>
 
-            <!-- VISTA HISTORIAL DE RESULTADOS -->
+            <!-- ==================== VISTA HISTORIAL DE RESULTADOS ==================== -->
             <section v-else class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
-                <h2 class="text-xl font-semibold text-white">Resultados Guardados</h2>
-                <div v-if="visibleAttempts.length === 0" class="text-sm text-slate-400">Aún no hay intentos registrados.</div>
+                <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
+                    <h2 class="text-xl font-semibold text-white">
+                        {{ currentUser.role === 'teacher' ? 'Resultados de mis Grupos' : 'Mis Resultados' }}
+                    </h2>
+                    <select
+                        v-if="currentUser.role === 'teacher' && groups.length > 0"
+                        v-model.number="historyGroupFilter"
+                        @change="fetchAttempts"
+                        class="p-2 rounded bg-slate-900 border border-slate-700 text-sm text-white"
+                    >
+                        <option :value="0">Todos mis grupos</option>
+                        <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+                    </select>
+                </div>
+
+                <div v-if="attempts.length === 0" class="text-sm text-slate-400">Aún no hay intentos registrados.</div>
                 <div v-else class="space-y-3">
-                    <div v-for="item in visibleAttempts" :key="item.id" class="p-4 bg-slate-900 rounded-lg border border-slate-700 flex justify-between items-center">
+                    <div v-for="item in attempts" :key="item.id" class="p-4 bg-slate-900 rounded-lg border border-slate-700 flex justify-between items-center gap-3">
                         <div>
                             <p class="font-bold text-white">{{ item.student_name }}</p>
                             <p class="text-sm text-indigo-300">{{ item.quiz_title }}</p>
+                            <p v-if="item.group_name" class="text-xs text-slate-500">
+                                {{ item.group_name }}
+                                <span v-if="item.teacher_name"> · Prof. {{ item.teacher_name }}</span>
+                            </p>
                         </div>
                         <div class="flex items-center gap-3">
                             <span class="px-3 py-1 rounded bg-slate-800 text-sm font-semibold text-emerald-400">
@@ -294,19 +541,20 @@
                     </div>
                 </div>
 
-                <!-- Panel de resultado individual -->
+                <!-- panel de detalle individual -->
                 <div v-if="individualResult" class="p-4 bg-slate-900 rounded-lg border border-indigo-500 space-y-2 mt-4">
                     <div class="flex justify-between items-center">
                         <h3 class="font-semibold text-indigo-300">
-                            Detalle Intento #{{ individualResult.attempt.id }} — {{ individualResult.attempt.student_name }} ({{ individualResult.summary.score }}%)
+                            Intento #{{ individualResult.attempt.id }} — {{ individualResult.attempt.student_name }} ({{ individualResult.summary.score }}%)
                         </h3>
                         <button @click="individualResult = null" type="button" class="text-xs text-slate-400">Cerrar ✕</button>
                     </div>
                     <div v-for="(d, i) in individualResult.details" :key="d.question_id" class="text-sm border-t border-slate-800 pt-2">
                         <p class="text-white">{{ i + 1 }}. {{ d.question_text }}</p>
                         <p :class="d.is_correct ? 'text-emerald-400' : 'text-rose-400'">
-                            Eligió: {{ d.selected_option_text }}
+                            Eligió: {{ d.selected_option_text }} ({{ d.is_correct ? 'Correcta' : 'Incorrecta' }})
                         </p>
+                        <p v-if="!d.is_correct" class="text-xs text-emerald-300">Correcta: {{ d.correct_option_text }}</p>
                     </div>
                 </div>
             </section>
@@ -314,42 +562,73 @@
     </div>
 </template>
 
-
 <script setup lang="ts">
 const config = useRuntimeConfig();
 const apiBase = config.public.apiBase;
 
+interface User {
+    id: number;
+    name: string;
+    email: string;
+    role: 'teacher' | 'student';
+}
+
+// estado de sesion
+const currentUser = ref<User | null>(null);
+const authToken = ref('');
+const authMode = ref<'login' | 'register'>('login');
+const authForm = reactive({
+    name: '',
+    email: '',
+    password: '',
+    role: 'student' as 'teacher' | 'student'
+});
+const authError = ref('');
+const isAuthenticating = ref(false);
+
+// navegacion y filtros
+const activeTab = ref<'groups' | 'manage' | 'take' | 'history'>('groups');
+const selectedGroupFilter = ref<number>(0);
+const historyGroupFilter = ref<number>(0);
+
+// datos cargados del backend
+const groups = ref<any[]>([]);
 const quizzes = ref<any[]>([]);
+const attempts = ref<any[]>([]);
+
+// crear grupo (profe) y unirse (alumno)
+const newGroup = reactive({ name: '', description: '' });
+const isCreatingGroup = ref(false);
+const groupFeedback = ref('');
+const groupIsError = ref(false);
+const copiedCode = ref('');
+
+const joinCode = ref('');
+const isJoiningGroup = ref(false);
+const joinFeedback = ref('');
+const joinIsError = ref(false);
+
+// crear cuestionario (profe)
 const feedback = ref('');
-const activeTab = ref<'manage' | 'take' | 'history'>('manage');
 const isSaving = ref(false);
 const isError = ref(false);
 
+// contestar examen (alumno)
 const activeQuiz = ref<any>(null);
-const studentName = ref('');
 const selectedAnswers = reactive<Record<number, number>>({});
 const isSubmitting = ref(false);
 const takeError = ref('');
 const attemptResult = ref<any>(null);
-
-const attempts = ref<any[]>([]);
 const individualResult = ref<any>(null);
 
-const currentUser = ref<{ id: number; name: string; email: string; role: 'teacher' | 'student' } | null>(null);
-const loginForm = reactive({ name: '', email: '', role: 'student' as 'teacher' | 'student' });
-const loginError = ref('');
-const isLoggingIn = ref(false);
-const pendingQuizId = ref<number>(0);
-const copiedQuizId = ref<number | null>(null);
+// headers con el token jwt para todas las peticiones privadas
+const getAuthHeaders = () => ({
+    Authorization: `Bearer ${authToken.value}`
+});
 
-const visibleAttempts = computed(() => {
-    if (!currentUser.value) return [];
-    if (currentUser.value.role === 'teacher') return attempts.value;
-    return attempts.value.filter(
-        (a: any) =>
-            a.student_id === currentUser.value?.id ||
-            a.student_name?.toLowerCase() === currentUser.value?.name.toLowerCase()
-    );
+const filteredQuizzes = computed(() => {
+    if (selectedGroupFilter.value === 0) return quizzes.value;
+    return quizzes.value.filter((q: any) => q.group_id === selectedGroupFilter.value);
 });
 
 const createBlankQuestion = () => ({
@@ -363,13 +642,23 @@ const createBlankQuestion = () => ({
 });
 
 const newQuiz = reactive({
+    group_id: 0,
     title: '',
     description: '',
     questions: [createBlankQuestion()]
 });
 
+const switchAuthMode = (mode: 'login' | 'register') => {
+    authMode.value = mode;
+    authError.value = '';
+};
+
 const addQuestion = () => {
     newQuiz.questions.push(createBlankQuestion());
+};
+
+const removeQuestion = (index: number) => {
+    newQuiz.questions.splice(index, 1);
 };
 
 const setCorrectOption = (qIndex: number, oIndex: number) => {
@@ -380,82 +669,199 @@ const setCorrectOption = (qIndex: number, oIndex: number) => {
     });
 };
 
-const fetchQuizzes = async () => {
+// carga grupos, examenes e intentos del usuario actual
+const loadAllData = async () => {
+    await Promise.all([fetchGroups(), fetchQuizzes(), fetchAttempts()]);
+};
+
+const fetchGroups = async () => {
+    if (!authToken.value) return;
     try {
-        quizzes.value = await $fetch(`${apiBase}/api/quizzes`);
-    } catch (e) {
+        groups.value = await $fetch(`${apiBase}/api/groups`, {
+            headers: getAuthHeaders()
+        });
+        // si el profe solo tiene un grupo o no ha elegido, preselecciona el primero
+        if (currentUser.value?.role === 'teacher' && groups.value.length > 0 && newQuiz.group_id === 0) {
+            newQuiz.group_id = groups.value[0].id;
+        }
+    } catch (e: any) {
+        if (e?.statusCode === 401) logout();
+        console.error('Error cargando grupos:', e);
+    }
+};
+
+const fetchQuizzes = async () => {
+    if (!authToken.value) return;
+    try {
+        quizzes.value = await $fetch(`${apiBase}/api/quizzes`, {
+            headers: getAuthHeaders()
+        });
+    } catch (e: any) {
+        if (e?.statusCode === 401) logout();
         console.error('Error cargando quizzes:', e);
     }
 };
 
 const fetchAttempts = async () => {
+    if (!authToken.value) return;
     try {
-        attempts.value = await $fetch(`${apiBase}/api/attempts`);
-    } catch (e) {
+        const query =
+            currentUser.value?.role === 'teacher' && historyGroupFilter.value > 0
+                ? `?group_id=${historyGroupFilter.value}`
+                : '';
+        attempts.value = await $fetch(`${apiBase}/api/attempts${query}`, {
+            headers: getAuthHeaders()
+        });
+    } catch (e: any) {
+        if (e?.statusCode === 401) logout();
         console.error('Error cargando intentos:', e);
     }
 };
 
-const enterApp = async () => {
-    if (isLoggingIn.value) return;
-    loginError.value = '';
-    isLoggingIn.value = true;
+// iniciar sesion o registrar cuenta
+const submitAuth = async () => {
+    if (isAuthenticating.value) return;
+    authError.value = '';
+    isAuthenticating.value = true;
+
     try {
-        const res: any = await $fetch(`${apiBase}/api/users/access`, {
+        const endpoint = authMode.value === 'login' ? '/api/auth/login' : '/api/auth/register';
+        const body =
+            authMode.value === 'login'
+                ? { email: authForm.email, password: authForm.password }
+                : authForm;
+
+        const res: any = await $fetch(`${apiBase}${endpoint}`, {
             method: 'POST',
-            body: loginForm
+            body
         });
+
+        authToken.value = res.token;
         currentUser.value = res.user;
+        localStorage.setItem('quizcloud_token', res.token);
         localStorage.setItem('quizcloud_user', JSON.stringify(res.user));
-        if (res.user.role === 'teacher') {
-            activeTab.value = 'manage';
-        } else {
-            studentName.value = res.user.name;
-            activeTab.value = 'take';
-            if (pendingQuizId.value > 0) {
-                await startQuiz(pendingQuizId.value);
-            }
-        }
-        await Promise.all([fetchQuizzes(), fetchAttempts()]);
+
+        authForm.password = '';
+        selectedGroupFilter.value = 0;
+        historyGroupFilter.value = 0;
+        activeTab.value = res.user.role === 'teacher' ? 'groups' : 'take';
+
+        await loadAllData();
     } catch (err: any) {
-        loginError.value = err?.data?.error || 'Verifica tu nombre y correo.';
+        authError.value = err?.data?.error || 'Revisa tus datos e intenta de nuevo.';
     } finally {
-        isLoggingIn.value = false;
+        isAuthenticating.value = false;
     }
 };
 
 const logout = () => {
     currentUser.value = null;
+    authToken.value = '';
+    localStorage.removeItem('quizcloud_token');
     localStorage.removeItem('quizcloud_user');
+    groups.value = [];
+    quizzes.value = [];
+    attempts.value = [];
     activeQuiz.value = null;
     attemptResult.value = null;
     individualResult.value = null;
+    newQuiz.group_id = 0;
 };
 
-const copyQuizLink = async (id: number) => {
-    const url = `${window.location.origin}/?quiz=${id}`;
-    await navigator.clipboard.writeText(url);
-    copiedQuizId.value = id;
+// acciones de grupos
+const createGroup = async () => {
+    if (isCreatingGroup.value) return;
+    groupFeedback.value = '';
+    groupIsError.value = false;
+    isCreatingGroup.value = true;
+
+    try {
+        const res: any = await $fetch(`${apiBase}/api/groups`, {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: newGroup
+        });
+        groupFeedback.value = `Grupo "${res.group.name}" creado. Código: ${res.group.code}`;
+        newGroup.name = '';
+        newGroup.description = '';
+        await fetchGroups();
+    } catch (err: any) {
+        groupIsError.value = true;
+        groupFeedback.value = err?.data?.error || 'No se pudo crear el grupo.';
+    } finally {
+        isCreatingGroup.value = false;
+    }
+};
+
+const copyGroupCode = async (code: string) => {
+    await navigator.clipboard.writeText(code);
+    copiedCode.value = code;
     setTimeout(() => {
-        copiedQuizId.value = null;
+        copiedCode.value = '';
     }, 2000);
 };
 
+const goCreateQuizForGroup = (groupId: number) => {
+    newQuiz.group_id = groupId;
+    activeTab.value = 'manage';
+};
+
+const deleteGroup = async (id: number, name: string) => {
+    if (!window.confirm(`¿Eliminar el grupo "${name}" y sus exámenes?`)) return;
+    try {
+        await $fetch(`${apiBase}/api/groups/${id}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders()
+        });
+        if (newQuiz.group_id === id) newQuiz.group_id = 0;
+        if (selectedGroupFilter.value === id) selectedGroupFilter.value = 0;
+        await loadAllData();
+    } catch (err) {
+        console.error('Error al eliminar grupo:', err);
+    }
+};
+
+const joinGroup = async () => {
+    if (isJoiningGroup.value) return;
+    joinFeedback.value = '';
+    joinIsError.value = false;
+    isJoiningGroup.value = true;
+
+    try {
+        const res: any = await $fetch(`${apiBase}/api/groups/join`, {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: { code: joinCode.value }
+        });
+        joinFeedback.value = res.message || 'Te uniste al grupo.';
+        joinCode.value = '';
+        await loadAllData();
+    } catch (err: any) {
+        joinIsError.value = true;
+        joinFeedback.value = err?.data?.error || 'Código no válido.';
+    } finally {
+        isJoiningGroup.value = false;
+    }
+};
+
+// acciones de cuestionarios
 const saveQuiz = async () => {
     if (isSaving.value) return;
     feedback.value = '';
     isError.value = false;
     isSaving.value = true;
+
     try {
         await $fetch(`${apiBase}/api/quizzes`, {
             method: 'POST',
-            body: { ...newQuiz, teacher_id: currentUser.value?.id }
+            headers: getAuthHeaders(),
+            body: newQuiz
         });
-        feedback.value = '¡Cuestionario guardado exitosamente en PostgreSQL!';
+        feedback.value = '¡Cuestionario guardado en PostgreSQL!';
         newQuiz.title = '';
         newQuiz.description = '';
         newQuiz.questions = [createBlankQuestion()];
-        await fetchQuizzes();
+        await loadAllData();
     } catch (err: any) {
         isError.value = true;
         feedback.value = err?.data?.error || 'Error al guardar: llena todos los campos.';
@@ -467,14 +873,17 @@ const saveQuiz = async () => {
 const deleteQuiz = async (id: number, title: string) => {
     if (!window.confirm(`¿Eliminar "${title}"?`)) return;
     try {
-        await $fetch(`${apiBase}/api/quizzes/${id}`, { method: 'DELETE' });
-        await fetchQuizzes();
-        await fetchAttempts();
+        await $fetch(`${apiBase}/api/quizzes/${id}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders()
+        });
+        await loadAllData();
     } catch (err) {
-        console.error('Error al eliminar:', err);
+        console.error('Error al eliminar cuestionario:', err);
     }
 };
 
+// acciones de intentos
 const startQuiz = async (id: number) => {
     takeError.value = '';
     attemptResult.value = null;
@@ -482,7 +891,9 @@ const startQuiz = async (id: number) => {
         delete selectedAnswers[Number(key)];
     }
     try {
-        activeQuiz.value = await $fetch(`${apiBase}/api/quizzes/${id}`);
+        activeQuiz.value = await $fetch(`${apiBase}/api/quizzes/${id}`, {
+            headers: getAuthHeaders()
+        });
         activeTab.value = 'take';
     } catch (err: any) {
         takeError.value = err?.data?.error || 'No se pudo cargar el cuestionario.';
@@ -497,10 +908,17 @@ const resetAttempt = () => {
     }
 };
 
+const exitActiveQuiz = () => {
+    activeQuiz.value = null;
+    attemptResult.value = null;
+    takeError.value = '';
+};
+
 const submitAttempt = async () => {
     if (!activeQuiz.value || isSubmitting.value) return;
     takeError.value = '';
     isSubmitting.value = true;
+
     try {
         const answers = activeQuiz.value.questions.map((q: any) => ({
             question_id: q.id,
@@ -508,16 +926,15 @@ const submitAttempt = async () => {
         }));
         attemptResult.value = await $fetch(`${apiBase}/api/attempts`, {
             method: 'POST',
+            headers: getAuthHeaders(),
             body: {
                 quiz_id: activeQuiz.value.id,
-                student_id: currentUser.value?.id,
-                student_name: studentName.value,
                 answers
             }
         });
         await fetchAttempts();
     } catch (err: any) {
-        takeError.value = err?.data?.error || 'Completa tu nombre y todas las preguntas.';
+        takeError.value = err?.data?.error || 'Contesta todas las preguntas antes de enviar.';
     } finally {
         isSubmitting.value = false;
     }
@@ -525,43 +942,33 @@ const submitAttempt = async () => {
 
 const openHistoryTab = async () => {
     activeTab.value = 'history';
+    individualResult.value = null;
     await fetchAttempts();
 };
 
 const viewIndividualResult = async (attemptId: number) => {
     try {
-        individualResult.value = await $fetch(`${apiBase}/api/results/${attemptId}`);
+        individualResult.value = await $fetch(`${apiBase}/api/results/${attemptId}`, {
+            headers: getAuthHeaders()
+        });
     } catch (e) {
         console.error('Error cargando resultado individual:', e);
     }
 };
 
+// al abrir la pagina revisa si ya habia sesion guardada
 onMounted(async () => {
-    const params = new URLSearchParams(window.location.search);
-    const qId = Number(params.get('quiz') || 0);
-    if (qId > 0) {
-        pendingQuizId.value = qId;
-        loginForm.role = 'student';
-    }
-
-    const saved = localStorage.getItem('quizcloud_user');
-    if (saved) {
+    const savedToken = localStorage.getItem('quizcloud_token');
+    const savedUser = localStorage.getItem('quizcloud_user');
+    if (savedToken && savedUser) {
         try {
-            currentUser.value = JSON.parse(saved);
-            if (currentUser.value?.role === 'teacher') {
-                activeTab.value = 'manage';
-            } else if (currentUser.value) {
-                studentName.value = currentUser.value.name;
-                activeTab.value = 'take';
-            }
+            authToken.value = savedToken;
+            currentUser.value = JSON.parse(savedUser);
+            activeTab.value = currentUser.value?.role === 'teacher' ? 'groups' : 'take';
+            await loadAllData();
         } catch {
-            localStorage.removeItem('quizcloud_user');
+            logout();
         }
-    }
-
-    await Promise.all([fetchQuizzes(), fetchAttempts()]);
-    if (currentUser.value?.role === 'student' && pendingQuizId.value > 0) {
-        await startQuiz(pendingQuizId.value);
     }
 });
 </script>
