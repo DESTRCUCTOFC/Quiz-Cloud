@@ -6,7 +6,9 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "lint": "echo 'Backend Lint OK'"
+    "lint": "echo 'Backend Lint OK'",
+    "test": "npm run build && node --test tests/api.test.mjs"
+
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

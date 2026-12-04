@@ -222,7 +222,7 @@
                                 </div>
                                 <div class="flex items-center gap-2">
                                     <span class="px-3 py-1 bg-slate-800 rounded text-xs text-slate-300">
-                                        {{ quiz.question_count }} preg.
+                                        {{ quiz.question_count }} preg. · ⏱ {{ quiz.time_limit_minutes || 10 }} min
                                     </span>
                                     <button
                                         @click="deleteQuiz(quiz.id, quiz.title)"
@@ -331,17 +331,29 @@
 
                     <template v-else>
                         <div class="grid gap-4">
-                            <div>
-                                <label class="block text-xs text-slate-400 mb-1">Grupo:</label>
-                                <select
-                                    v-model.number="newQuiz.group_id"
-                                    class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
-                                >
-                                    <option :value="0" disabled>Selecciona un grupo...</option>
-                                    <option v-for="g in groups" :key="g.id" :value="g.id">
-                                        {{ g.name }}
-                                    </option>
-                                </select>
+                            <div class="grid sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-xs text-slate-400 mb-1">Grupo:</label>
+                                    <select
+                                        v-model.number="newQuiz.group_id"
+                                        class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
+                                    >
+                                        <option :value="0" disabled>Selecciona un grupo...</option>
+                                        <option v-for="g in groups" :key="g.id" :value="g.id">
+                                            {{ g.name }}
+                                        </option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-slate-400 mb-1">Tiempo límite (minutos):</label>
+                                    <input
+                                        v-model.number="newQuiz.time_limit_minutes"
+                                        type="number"
+                                        min="1"
+                                        max="180"
+                                        class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
+                                    />
+                                </div>
                             </div>
                             <input
                                 v-model="newQuiz.title"
@@ -431,7 +443,7 @@
                             </div>
                             <div class="flex items-center gap-2">
                                 <span class="px-3 py-1 bg-slate-800 rounded text-xs text-slate-300">
-                                    {{ quiz.question_count }} preg.
+                                    {{ quiz.question_count }} preg. · ⏱ {{ quiz.time_limit_minutes || 10 }} min
                                 </span>
                                 <button @click="deleteQuiz(quiz.id, quiz.title)" type="button" class="px-3 py-1.5 rounded bg-rose-900 hover:bg-rose-800 text-xs text-rose-200">
                                     Eliminar
@@ -457,6 +469,9 @@
                             <p class="text-sm text-slate-300">
                                 Alumno: {{ attemptResult.attempt.student_name }} ({{ attemptResult.summary.correct_count }}/{{ attemptResult.summary.total_questions }} correctas)
                             </p>
+                            <p v-if="wasTimeExpired" class="text-xs text-amber-300 pt-1">
+                                Se acabó el tiempo y el examen se envió automáticamente.
+                            </p>
                         </div>
                         <div v-for="(item, idx) in attemptResult.details" :key="item.question_id" class="p-3 bg-slate-900 rounded-lg border border-slate-700 text-sm">
                             <p class="font-medium text-white">{{ idx + 1 }}. {{ item.question_text }}</p>
@@ -466,18 +481,15 @@
                             <p v-if="!item.is_correct" class="text-emerald-300">Correcta: {{ item.correct_option_text }}</p>
                         </div>
                         <div class="flex gap-3">
-                            <button @click="resetAttempt" type="button" class="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold">
-                                Contestar de nuevo
-                            </button>
-                            <button @click="exitActiveQuiz" type="button" class="px-4 py-2 rounded bg-slate-700 hover:bg-slate-600 text-sm font-medium">
+                            <button @click="exitActiveQuiz" type="button" class="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white">
                                 Volver al grupo
                             </button>
                         </div>
                     </div>
 
-                    <!-- formulario del examen -->
+                    <!-- formulario del examen con temporizador -->
                     <div v-else class="space-y-4">
-                        <div class="flex justify-between items-start gap-4">
+                        <div class="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4">
                             <div>
                                 <h3 class="text-xl font-bold text-indigo-300">{{ activeQuiz.title }}</h3>
                                 <p class="text-sm text-slate-400">{{ activeQuiz.description }}</p>
@@ -485,9 +497,17 @@
                                     {{ activeQuiz.group_name }} · Prof. {{ activeQuiz.teacher_name }}
                                 </p>
                             </div>
-                            <button @click="exitActiveQuiz" type="button" class="text-xs text-slate-400 hover:text-white">
-                                ← Volver
-                            </button>
+                            <div class="flex items-center gap-3">
+                                <span
+                                    :class="timeLeftSeconds <= 60 ? 'bg-rose-950 border-rose-600 text-rose-300' : 'bg-slate-900 border-indigo-600 text-indigo-300'"
+                                    class="px-3 py-1.5 rounded-lg border font-mono text-sm font-bold"
+                                >
+                                    ⏱ {{ formattedTimeLeft }}
+                                </span>
+                                <button @click="exitActiveQuiz" type="button" class="text-xs text-slate-400 hover:text-white">
+                                    ← Volver
+                                </button>
+                            </div>
                         </div>
 
                         <div v-for="(q, qIndex) in activeQuiz.questions" :key="q.id" class="p-4 bg-slate-900 rounded-lg border border-slate-700 space-y-2">
@@ -497,7 +517,7 @@
                                 <span>{{ opt.option_text }}</span>
                             </label>
                         </div>
-                        <button @click="submitAttempt" :disabled="isSubmitting" type="button" class="px-6 py-2 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold">
+                        <button @click="submitAttempt(false)" :disabled="isSubmitting" type="button" class="px-6 py-2 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold">
                             {{ isSubmitting ? 'Calificando...' : 'Enviar Respuestas' }}
                         </button>
                     </div>
@@ -542,10 +562,26 @@
                                     <h4 class="font-bold text-indigo-300">{{ quiz.title }}</h4>
                                     <p class="text-sm text-slate-400">{{ quiz.description }}</p>
                                     <p class="text-xs text-slate-500 mt-1">
-                                        {{ quiz.question_count }} preguntas
+                                        {{ quiz.question_count }} preguntas · ⏱ {{ quiz.time_limit_minutes || 10 }} min · 1 intento
                                     </p>
                                 </div>
+
+                                <!-- si ya lo hizo, no deja repetirlo; solo ver resultado -->
+                                <div v-if="quiz.my_attempt_id" class="flex items-center gap-2">
+                                    <span class="px-3 py-1 rounded bg-slate-800 text-xs font-semibold text-emerald-400">
+                                        Completado ({{ quiz.my_score }}%)
+                                    </span>
+                                    <button
+                                        @click="openAttemptFromQuiz(quiz.my_attempt_id)"
+                                        type="button"
+                                        class="px-3 py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white"
+                                    >
+                                        Ver resultado
+                                    </button>
+                                </div>
+
                                 <button
+                                    v-else
                                     @click="startQuiz(quiz.id)"
                                     type="button"
                                     class="px-4 py-2 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white"
@@ -721,13 +757,16 @@ const feedback = ref('');
 const isSaving = ref(false);
 const isError = ref(false);
 
-// contestar examen (alumno)
+// contestar examen y temporizador (alumno)
 const activeQuiz = ref<any>(null);
 const selectedAnswers = reactive<Record<number, number>>({});
 const isSubmitting = ref(false);
 const takeError = ref('');
 const attemptResult = ref<any>(null);
 const individualResult = ref<any>(null);
+const timeLeftSeconds = ref(0);
+const wasTimeExpired = ref(false);
+let timerInterval: ReturnType<typeof setInterval> | null = null;
 
 // headers con el token jwt para todas las peticiones privadas
 const getAuthHeaders = () => ({
@@ -745,6 +784,34 @@ const openedGroupQuizzes = computed(() => {
     return quizzes.value.filter((q: any) => q.group_id === openedGroup.value.id);
 });
 
+// formato MM:SS para mostrar el temporizador
+const formattedTimeLeft = computed(() => {
+    const mins = Math.floor(timeLeftSeconds.value / 60);
+    const secs = timeLeftSeconds.value % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+});
+
+const stopTimer = () => {
+    if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+    }
+};
+
+const startTimer = (minutes: number) => {
+    stopTimer();
+    timeLeftSeconds.value = Math.max(1, minutes) * 60;
+    timerInterval = setInterval(() => {
+        if (timeLeftSeconds.value > 0) {
+            timeLeftSeconds.value -= 1;
+        }
+        if (timeLeftSeconds.value === 0) {
+            stopTimer();
+            submitAttempt(true);
+        }
+    }, 1000);
+};
+
 const createBlankQuestion = () => ({
     question_text: '',
     points: 10,
@@ -757,6 +824,7 @@ const createBlankQuestion = () => ({
 
 const newQuiz = reactive({
     group_id: 0,
+    time_limit_minutes: 10,
     title: '',
     description: '',
     questions: [createBlankQuestion()]
@@ -778,6 +846,7 @@ const openManageTab = () => {
 };
 
 const openStudentGroupsTab = () => {
+    stopTimer();
     activeTab.value = 'take';
     openedGroup.value = null;
     activeQuiz.value = null;
@@ -874,8 +943,8 @@ const submitAuth = async () => {
 
         authToken.value = res.token;
         currentUser.value = res.user;
-        localStorage.setItem('quizcloud_token', res.token);
-        localStorage.setItem('quizcloud_user', JSON.stringify(res.user));
+        sessionStorage.setItem('quizcloud_token', res.token);
+        sessionStorage.setItem('quizcloud_user', JSON.stringify(res.user));
 
         authForm.password = '';
         openedGroup.value = null;
@@ -892,10 +961,11 @@ const submitAuth = async () => {
 };
 
 const logout = () => {
+    stopTimer();
     currentUser.value = null;
     authToken.value = '';
-    localStorage.removeItem('quizcloud_token');
-    localStorage.removeItem('quizcloud_user');
+    sessionStorage.removeItem('quizcloud_token');
+    sessionStorage.removeItem('quizcloud_user');
     groups.value = [];
     quizzes.value = [];
     attempts.value = [];
@@ -1000,6 +1070,7 @@ const saveQuiz = async () => {
         feedback.value = '¡Cuestionario guardado en PostgreSQL!';
         newQuiz.title = '';
         newQuiz.description = '';
+        newQuiz.time_limit_minutes = 10;
         newQuiz.questions = [createBlankQuestion()];
         await loadAllData();
     } catch (err: any) {
@@ -1027,6 +1098,7 @@ const deleteQuiz = async (id: number, title: string) => {
 const startQuiz = async (id: number) => {
     takeError.value = '';
     attemptResult.value = null;
+    wasTimeExpired.value = false;
     for (const key of Object.keys(selectedAnswers)) {
         delete selectedAnswers[Number(key)];
     }
@@ -1035,56 +1107,71 @@ const startQuiz = async (id: number) => {
             headers: getAuthHeaders()
         });
         activeTab.value = 'take';
+        startTimer(activeQuiz.value.time_limit_minutes || 10);
     } catch (err: any) {
         takeError.value = err?.data?.error || 'No se pudo cargar el cuestionario.';
     }
 };
 
-const resetAttempt = () => {
-    attemptResult.value = null;
-    takeError.value = '';
-    for (const key of Object.keys(selectedAnswers)) {
-        delete selectedAnswers[Number(key)];
-    }
-};
-
 const exitActiveQuiz = () => {
+    stopTimer();
     activeQuiz.value = null;
     attemptResult.value = null;
+    wasTimeExpired.value = false;
     takeError.value = '';
 };
 
-const submitAttempt = async () => {
+const submitAttempt = async (timeExpired = false) => {
+    const isExpired = timeExpired === true;
     if (!activeQuiz.value || isSubmitting.value) return;
     takeError.value = '';
-    isSubmitting.value = true;
 
-    try {
-        const answers = activeQuiz.value.questions.map((q: any) => ({
+    const answers = activeQuiz.value.questions
+        .filter((q: any) => selectedAnswers[q.id] !== undefined)
+        .map((q: any) => ({
             question_id: q.id,
             selected_option_id: selectedAnswers[q.id]
         }));
+
+    if (!isExpired && answers.length < activeQuiz.value.questions.length) {
+        takeError.value = 'Contesta todas las preguntas antes de enviar.';
+        return;
+    }
+
+    isSubmitting.value = true;
+    try {
         attemptResult.value = await $fetch(`${apiBase}/api/attempts`, {
             method: 'POST',
             headers: getAuthHeaders(),
             body: {
                 quiz_id: activeQuiz.value.id,
-                answers
+                answers,
+                time_expired: isExpired
             }
         });
-        await fetchAttempts();
+        stopTimer();
+        wasTimeExpired.value = isExpired;
+        await Promise.all([fetchQuizzes(), fetchAttempts()]);
     } catch (err: any) {
-        takeError.value = err?.data?.error || 'Contesta todas las preguntas antes de enviar.';
+        takeError.value = err?.data?.error || 'Error al enviar tus respuestas.';
     } finally {
         isSubmitting.value = false;
     }
 };
 
 const openHistoryTab = async () => {
+    stopTimer();
     activeTab.value = 'history';
     openedGroup.value = null;
     individualResult.value = null;
     await fetchAttempts();
+};
+
+const openAttemptFromQuiz = async (attemptId: number) => {
+    activeTab.value = 'history';
+    openedGroup.value = null;
+    await fetchAttempts();
+    await viewIndividualResult(attemptId);
 };
 
 const viewIndividualResult = async (attemptId: number) => {
@@ -1097,10 +1184,10 @@ const viewIndividualResult = async (attemptId: number) => {
     }
 };
 
-// al abrir la pagina revisa si ya habia sesion guardada
+// al abrir la pagina revisa si hay sesion activa en esta pestaña
 onMounted(async () => {
-    const savedToken = localStorage.getItem('quizcloud_token');
-    const savedUser = localStorage.getItem('quizcloud_user');
+    const savedToken = sessionStorage.getItem('quizcloud_token');
+    const savedUser = sessionStorage.getItem('quizcloud_user');
     if (savedToken && savedUser) {
         try {
             authToken.value = savedToken;
@@ -1111,5 +1198,9 @@ onMounted(async () => {
             logout();
         }
     }
+});
+
+onUnmounted(() => {
+    stopTimer();
 });
 </script>

@@ -394,7 +394,8 @@ app.get('/api/quizzes', verificarToken, async (req: AuthRequest, res: Response) 
             }
 
             const result = await pool.query(
-                `SELECT q.id, q.title, q.description, q.group_id, g.name AS group_name, q.created_at,
+                `SELECT q.id, q.title, q.description, q.group_id, q.time_limit_minutes,
+                        g.name AS group_name, q.created_at,
                         COUNT(DISTINCT qu.id)::int AS question_count,
                         COUNT(DISTINCT a.id)::int AS attempt_count
                  FROM quizzes q
@@ -406,11 +407,16 @@ app.get('/api/quizzes', verificarToken, async (req: AuthRequest, res: Response) 
                  ORDER BY q.created_at DESC`,
                 params
             );
-            res.json(result.rows);
+            res.json(
+                result.rows.map((row) => ({
+                    ...row,
+                    time_limit_minutes: Number(row.time_limit_minutes || 10),
+                }))
+            );
             return;
         }
 
-        // el alumno solo ve examenes de los grupos a los que se unio
+        // el alumno ve examenes de sus grupos y si ya realizo cada uno
         const params: Array<number> = [user.id];
         let whereExtra = '';
         if (filterGroupId) {
@@ -419,20 +425,30 @@ app.get('/api/quizzes', verificarToken, async (req: AuthRequest, res: Response) 
         }
 
         const result = await pool.query(
-            `SELECT q.id, q.title, q.description, q.group_id, g.name AS group_name,
-                    u.name AS teacher_name, q.created_at,
-                    COUNT(DISTINCT qu.id)::int AS question_count
+            `SELECT q.id, q.title, q.description, q.group_id, q.time_limit_minutes,
+                    g.name AS group_name, u.name AS teacher_name, q.created_at,
+                    COUNT(DISTINCT qu.id)::int AS question_count,
+                    MAX(a.id)::int AS my_attempt_id,
+                    MAX(a.score) AS my_score
              FROM quizzes q
              INNER JOIN groups g ON g.id = q.group_id
              INNER JOIN group_members gm ON gm.group_id = g.id
              INNER JOIN users u ON u.id = g.teacher_id
              LEFT JOIN questions qu ON qu.quiz_id = q.id
+             LEFT JOIN attempts a ON a.quiz_id = q.id AND a.student_id = $1
              WHERE gm.student_id = $1${whereExtra}
              GROUP BY q.id, g.name, u.name
              ORDER BY q.created_at DESC`,
             params
         );
-        res.json(result.rows);
+        res.json(
+            result.rows.map((row) => ({
+                ...row,
+                time_limit_minutes: Number(row.time_limit_minutes || 10),
+                my_attempt_id: row.my_attempt_id ? Number(row.my_attempt_id) : null,
+                my_score: row.my_score !== null ? Number(row.my_score) : null,
+            }))
+        );
     } catch (error) {
         console.error('Error al cargar cuestionarios:', error);
         res.status(500).json({ error: 'Error al consultar cuestionarios.' });
@@ -450,7 +466,7 @@ app.get('/api/quizzes/:id', verificarToken, async (req: AuthRequest, res: Respon
 
     try {
         const quizRes = await pool.query(
-            `SELECT q.id, q.title, q.description, q.teacher_id, q.group_id,
+            `SELECT q.id, q.title, q.description, q.teacher_id, q.group_id, q.time_limit_minutes,
                     g.name AS group_name, u.name AS teacher_name, q.created_at
              FROM quizzes q
              LEFT JOIN groups g ON g.id = q.group_id
@@ -471,13 +487,27 @@ app.get('/api/quizzes/:id', verificarToken, async (req: AuthRequest, res: Respon
             res.status(403).json({ error: 'Este cuestionario pertenece a otro profesor.' });
             return;
         }
-        if (user.role === 'student' && quiz.group_id) {
-            const member = await pool.query(
-                'SELECT id FROM group_members WHERE group_id = $1 AND student_id = $2',
-                [quiz.group_id, user.id]
+        if (user.role === 'student') {
+            if (quiz.group_id) {
+                const member = await pool.query(
+                    'SELECT id FROM group_members WHERE group_id = $1 AND student_id = $2',
+                    [quiz.group_id, user.id]
+                );
+                if (member.rowCount === 0) {
+                    res.status(403).json({ error: 'No perteneces al grupo de este cuestionario.' });
+                    return;
+                }
+            }
+
+            // un alumno solo puede realizar cada examen una vez
+            const existingAttempt = await pool.query(
+                'SELECT id FROM attempts WHERE quiz_id = $1 AND student_id = $2 LIMIT 1',
+                [quizId, user.id]
             );
-            if (member.rowCount === 0) {
-                res.status(403).json({ error: 'No perteneces al grupo de este cuestionario.' });
+            if ((existingAttempt.rowCount ?? 0) > 0) {
+                res.status(409).json({
+                    error: 'Ya realizaste este examen. Solo se permite un intento.',
+                });
                 return;
             }
         }
@@ -506,6 +536,7 @@ app.get('/api/quizzes/:id', verificarToken, async (req: AuthRequest, res: Respon
 
         res.json({
             ...quiz,
+            time_limit_minutes: Number(quiz.time_limit_minutes || 10),
             questions: questionsRes.rows.map((q) => ({
                 ...q,
                 options: optionsByQuestion.get(q.id) || [],
@@ -530,6 +561,8 @@ app.post('/api/quizzes', verificarToken, async (req: AuthRequest, res: Response)
     const rawDescription =
         typeof req.body?.description === 'string' ? req.body.description.trim() : '';
     const rawQuestions = req.body?.questions;
+    const timeLimit =
+        req.body?.time_limit_minutes === undefined ? 10 : Number(req.body.time_limit_minutes);
 
     if (!groupId) {
         res.status(400).json({ error: 'Selecciona el grupo al que pertenece este cuestionario.' });
@@ -537,6 +570,10 @@ app.post('/api/quizzes', verificarToken, async (req: AuthRequest, res: Response)
     }
     if (rawTitle.length < 3 || rawTitle.length > 200) {
         res.status(400).json({ error: 'El título debe tener entre 3 y 200 caracteres.' });
+        return;
+    }
+    if (!Number.isInteger(timeLimit) || timeLimit < 1 || timeLimit > 180) {
+        res.status(400).json({ error: 'El tiempo límite debe ser entre 1 y 180 minutos.' });
         return;
     }
     if (!Array.isArray(rawQuestions) || rawQuestions.length === 0) {
@@ -626,10 +663,10 @@ app.post('/api/quizzes', verificarToken, async (req: AuthRequest, res: Response)
         await client.query('BEGIN');
 
         const quizRes = await client.query(
-            `INSERT INTO quizzes (title, description, teacher_id, group_id)
-             VALUES ($1, $2, $3, $4)
-             RETURNING id, title, description, group_id, created_at`,
-            [rawTitle, rawDescription, user.id, groupId]
+            `INSERT INTO quizzes (title, description, teacher_id, group_id, time_limit_minutes)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING id, title, description, group_id, time_limit_minutes, created_at`,
+            [rawTitle, rawDescription, user.id, groupId, timeLimit]
         );
         const quizId = quizRes.rows[0].id;
 
@@ -702,8 +739,11 @@ const handleCreateAttempt = async (req: AuthRequest, res: Response) => {
         return;
     }
 
-    const rawAnswers = req.body?.answers;
-    if (!Array.isArray(rawAnswers) || rawAnswers.length === 0) {
+    const timeExpired = Boolean(req.body?.time_expired);
+    const rawAnswers = Array.isArray(req.body?.answers) ? req.body.answers : [];
+
+    // si se envio normal, debe traer respuestas; si se acabo el tiempo, se califica lo que alcanzo
+    if (!timeExpired && rawAnswers.length === 0) {
         res.status(400).json({ error: 'Debes enviar al menos una respuesta.' });
         return;
     }
@@ -713,11 +753,12 @@ const handleCreateAttempt = async (req: AuthRequest, res: Response) => {
         const questionId = parsePositiveId(item?.question_id);
         const optionId = parsePositiveId(item?.selected_option_id);
 
-        if (!questionId || !optionId) {
+        if (questionId && optionId) {
+            submittedMap.set(questionId, optionId);
+        } else if (!timeExpired) {
             res.status(400).json({ error: 'Formato inválido en las respuestas enviadas.' });
             return;
         }
-        submittedMap.set(questionId, optionId);
     }
 
     const client = await pool.connect();
@@ -747,6 +788,19 @@ const handleCreateAttempt = async (req: AuthRequest, res: Response) => {
                 res.status(403).json({ error: 'No perteneces al grupo de este examen.' });
                 return;
             }
+        }
+
+        // impedir que el mismo usuario conteste el examen mas de una vez
+        const alreadyAttempted = await client.query(
+            'SELECT id FROM attempts WHERE quiz_id = $1 AND student_id = $2 LIMIT 1',
+            [quizId, user.id]
+        );
+        if ((alreadyAttempted.rowCount ?? 0) > 0) {
+            await client.query('ROLLBACK');
+            res.status(409).json({
+                error: 'Ya realizaste este examen. Solo se permite un intento.',
+            });
+            return;
         }
 
         const questionsRes = await client.query(
@@ -791,7 +845,7 @@ const handleCreateAttempt = async (req: AuthRequest, res: Response) => {
         const details: Array<{
             question_id: number;
             question_text: string;
-            selected_option_id: number;
+            selected_option_id: number | null;
             selected_option_text: string;
             correct_option_text: string;
             is_correct: boolean;
@@ -800,16 +854,35 @@ const handleCreateAttempt = async (req: AuthRequest, res: Response) => {
         }> = [];
 
         for (const q of questionsRes.rows) {
+            const qOptions = optionsByQuestion.get(q.id) || [];
+            const correctOption = qOptions.find((opt) => opt.is_correct);
+            const pointsPossible = Number(q.points);
             const selectedOptionId = submittedMap.get(q.id);
+
             if (!selectedOptionId) {
-                await client.query('ROLLBACK');
-                res.status(400).json({
-                    error: 'Debes responder todas las preguntas antes de enviar.',
+                if (!timeExpired) {
+                    await client.query('ROLLBACK');
+                    res.status(400).json({
+                        error: 'Debes responder todas las preguntas antes de enviar.',
+                    });
+                    return;
+                }
+
+                // si se acabo el tiempo, la pregunta sin contestar vale 0 puntos
+                totalPoints += pointsPossible;
+                details.push({
+                    question_id: q.id,
+                    question_text: q.question_text,
+                    selected_option_id: null,
+                    selected_option_text: 'Sin responder',
+                    correct_option_text: correctOption?.option_text || '',
+                    is_correct: false,
+                    points_earned: 0,
+                    points_possible: pointsPossible,
                 });
-                return;
+                continue;
             }
 
-            const qOptions = optionsByQuestion.get(q.id) || [];
             const chosenOption = qOptions.find((opt) => opt.id === selectedOptionId);
             if (!chosenOption) {
                 await client.query('ROLLBACK');
@@ -819,9 +892,7 @@ const handleCreateAttempt = async (req: AuthRequest, res: Response) => {
                 return;
             }
 
-            const correctOption = qOptions.find((opt) => opt.is_correct);
             const isCorrect = chosenOption.is_correct;
-            const pointsPossible = Number(q.points);
             const pointsEarned = isCorrect ? pointsPossible : 0;
 
             totalPoints += pointsPossible;
@@ -852,10 +923,12 @@ const handleCreateAttempt = async (req: AuthRequest, res: Response) => {
         const attempt = attemptRes.rows[0];
 
         for (const item of details) {
-            await client.query(
-                'INSERT INTO answers (attempt_id, question_id, selected_option_id) VALUES ($1, $2, $3)',
-                [attempt.id, item.question_id, item.selected_option_id]
-            );
+            if (item.selected_option_id !== null) {
+                await client.query(
+                    'INSERT INTO answers (attempt_id, question_id, selected_option_id) VALUES ($1, $2, $3)',
+                    [attempt.id, item.question_id, item.selected_option_id]
+                );
+            }
         }
 
         await client.query('COMMIT');
@@ -997,20 +1070,20 @@ app.get('/api/results/:attemptId', verificarToken, async (req: AuthRequest, res:
         }
 
         const detailsRes = await pool.query(
-            `SELECT ans.question_id,
+            `SELECT qu.id AS question_id,
                     qu.question_text,
                     qu.points AS points_possible,
                     ans.selected_option_id,
                     sel.option_text AS selected_option_text,
                     sel.is_correct,
                     corr.option_text AS correct_option_text
-             FROM answers ans
-             INNER JOIN questions qu ON qu.id = ans.question_id
-             INNER JOIN options sel ON sel.id = ans.selected_option_id
+             FROM questions qu
+             LEFT JOIN answers ans ON ans.question_id = qu.id AND ans.attempt_id = $1
+             LEFT JOIN options sel ON sel.id = ans.selected_option_id
              LEFT JOIN options corr ON corr.question_id = qu.id AND corr.is_correct = TRUE
-             WHERE ans.attempt_id = $1
+             WHERE qu.quiz_id = $2
              ORDER BY qu.id ASC`,
-            [attemptId]
+            [attemptId, attempt.quiz_id]
         );
 
         let earnedPoints = 0;
@@ -1029,8 +1102,8 @@ app.get('/api/results/:attemptId', verificarToken, async (req: AuthRequest, res:
             return {
                 question_id: row.question_id,
                 question_text: row.question_text,
-                selected_option_id: row.selected_option_id,
-                selected_option_text: row.selected_option_text,
+                selected_option_id: row.selected_option_id || null,
+                selected_option_text: row.selected_option_text || 'Sin responder',
                 correct_option_text: row.correct_option_text || '',
                 is_correct: isCorrect,
                 points_earned: pointsEarned,
