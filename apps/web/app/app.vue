@@ -688,8 +688,9 @@
                 <div v-if="individualResult" class="p-4 bg-slate-900 rounded-lg border border-indigo-500 space-y-2 mt-4">
                     <div class="flex justify-between items-center">
                         <h3 class="font-semibold text-indigo-300">
-                            Intento #{{ individualResult.attempt.id }} — {{ individualResult.attempt.student_name }} ({{ individualResult.summary.score }}%)
+                            {{ individualResult.attempt.quiz_title }} — {{ individualResult.attempt.student_name }} ({{ individualResult.summary.score }}%)
                         </h3>
+
                         <button @click="individualResult = null" type="button" class="text-xs text-slate-400">Cerrar ✕</button>
                     </div>
                     <div v-for="(d, i) in individualResult.details" :key="d.question_id" class="text-sm border-t border-slate-800 pt-2">
@@ -974,7 +975,16 @@ const logout = () => {
     attemptResult.value = null;
     individualResult.value = null;
     newQuiz.group_id = 0;
+    joinCode.value = '';
+    joinFeedback.value = '';
+    joinIsError.value = false;
+    groupFeedback.value = '';
+    groupIsError.value = false;
+    feedback.value = '';
+    isError.value = false;
+    takeError.value = '';
 };
+
 
 // acciones de grupos
 const createGroup = async () => {
