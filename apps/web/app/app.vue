@@ -97,7 +97,7 @@
                     <template v-if="currentUser.role === 'teacher'">
                         <button
                             type="button"
-                            @click="activeTab = 'groups'"
+                            @click="openTeacherGroupsTab"
                             :class="activeTab === 'groups' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'"
                             class="px-4 py-2 rounded-lg text-sm font-medium"
                         >
@@ -105,7 +105,7 @@
                         </button>
                         <button
                             type="button"
-                            @click="activeTab = 'manage'"
+                            @click="openManageTab"
                             :class="activeTab === 'manage' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'"
                             class="px-4 py-2 rounded-lg text-sm font-medium"
                         >
@@ -124,11 +124,11 @@
                     <template v-else>
                         <button
                             type="button"
-                            @click="activeTab = 'take'"
+                            @click="openStudentGroupsTab"
                             :class="activeTab === 'take' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'"
                             class="px-4 py-2 rounded-lg text-sm font-medium"
                         >
-                            Grupos y Exámenes
+                            Mis Grupos ({{ groups.length }})
                         </button>
                         <button
                             type="button"
@@ -155,84 +155,169 @@
 
             <!-- ==================== VISTA PROFESOR: GRUPOS ==================== -->
             <div v-if="activeTab === 'groups' && currentUser.role === 'teacher'" class="space-y-8">
-                <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
-                    <h2 class="text-xl font-semibold text-white">Crear Nuevo Grupo</h2>
-                    <div class="grid gap-3">
-                        <input
-                            v-model="newGroup.name"
-                            type="text"
-                            placeholder="Nombre del grupo (ej. Cómputo en la Nube 7A)"
-                            class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
-                        />
-                        <input
-                            v-model="newGroup.description"
-                            type="text"
-                            placeholder="Descripción corta (opcional)"
-                            class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
-                        />
-                    </div>
-                    <button
-                        type="button"
-                        :disabled="isCreatingGroup"
-                        @click="createGroup"
-                        class="px-6 py-2 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold"
-                    >
-                        {{ isCreatingGroup ? 'Creando...' : 'Crear Grupo' }}
-                    </button>
-                    <p v-if="groupFeedback" :class="groupIsError ? 'text-rose-400' : 'text-emerald-400'" class="text-sm">
-                        {{ groupFeedback }}
-                    </p>
-                </section>
-
-                <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
-                    <h2 class="text-xl font-semibold text-white">Mis Grupos ({{ groups.length }})</h2>
-                    <div v-if="groups.length === 0" class="text-sm text-slate-400">
-                        Todavía no tienes grupos. Crea uno arriba para empezar a subir exámenes.
-                    </div>
-                    <div v-else class="grid gap-3">
-                        <div
-                            v-for="group in groups"
-                            :key="group.id"
-                            class="p-4 bg-slate-900 rounded-lg border border-slate-700 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3"
+                <!-- vista dedicada cuando el profe entra a un grupo -->
+                <template v-if="openedGroup">
+                    <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
+                        <button
+                            type="button"
+                            @click="openedGroup = null"
+                            class="text-xs text-indigo-300 hover:underline"
                         >
+                            ← Volver a mis grupos
+                        </button>
+
+                        <div class="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4">
                             <div>
                                 <div class="flex items-center gap-2 flex-wrap">
-                                    <h3 class="font-bold text-indigo-300">{{ group.name }}</h3>
+                                    <h2 class="text-2xl font-bold text-white">{{ openedGroup.name }}</h2>
                                     <span class="px-2.5 py-0.5 rounded bg-indigo-950 border border-indigo-700 text-xs font-mono text-indigo-200">
-                                        Código: {{ group.code }}
+                                        Código: {{ openedGroup.code }}
                                     </span>
                                 </div>
-                                <p v-if="group.description" class="text-sm text-slate-400 mt-1">{{ group.description }}</p>
+                                <p v-if="openedGroup.description" class="text-sm text-slate-400 mt-1">
+                                    {{ openedGroup.description }}
+                                </p>
                                 <p class="text-xs text-slate-500 mt-1">
-                                    {{ group.student_count }} alumnos · {{ group.quiz_count }} exámenes
+                                    {{ openedGroup.student_count }} alumnos inscritos
                                 </p>
                             </div>
-                            <div class="flex flex-wrap items-center gap-2">
+
+                            <div class="flex flex-wrap gap-2">
                                 <button
                                     type="button"
-                                    @click="copyGroupCode(group.code)"
-                                    class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-slate-200"
+                                    @click="copyGroupCode(openedGroup.code)"
+                                    class="px-3 py-2 rounded bg-slate-900 hover:bg-slate-700 border border-slate-600 text-xs text-slate-200"
                                 >
-                                    {{ copiedCode === group.code ? '¡Copiado!' : 'Copiar código' }}
+                                    {{ copiedCode === openedGroup.code ? '¡Copiado!' : 'Copiar código' }}
                                 </button>
                                 <button
                                     type="button"
-                                    @click="goCreateQuizForGroup(group.id)"
-                                    class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white"
+                                    @click="goCreateQuizForGroup(openedGroup.id)"
+                                    class="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white"
                                 >
-                                    + Examen
-                                </button>
-                                <button
-                                    type="button"
-                                    @click="deleteGroup(group.id, group.name)"
-                                    class="px-3 py-1.5 rounded bg-rose-900 hover:bg-rose-800 text-xs text-rose-200"
-                                >
-                                    Eliminar
+                                    + Crear examen aquí
                                 </button>
                             </div>
                         </div>
-                    </div>
-                </section>
+                    </section>
+
+                    <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
+                        <h3 class="text-lg font-semibold text-white">
+                            Exámenes de este grupo ({{ openedGroupQuizzes.length }})
+                        </h3>
+
+                        <div v-if="openedGroupQuizzes.length === 0" class="text-sm text-slate-400">
+                            Este grupo todavía no tiene exámenes. Dale clic en "+ Crear examen aquí".
+                        </div>
+
+                        <div v-else class="grid gap-3">
+                            <div
+                                v-for="quiz in openedGroupQuizzes"
+                                :key="quiz.id"
+                                class="p-4 bg-slate-900 rounded-lg border border-slate-700 flex justify-between items-center gap-3"
+                            >
+                                <div>
+                                    <h4 class="font-bold text-indigo-300">{{ quiz.title }}</h4>
+                                    <p class="text-sm text-slate-400">{{ quiz.description }}</p>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="px-3 py-1 bg-slate-800 rounded text-xs text-slate-300">
+                                        {{ quiz.question_count }} preg.
+                                    </span>
+                                    <button
+                                        @click="deleteQuiz(quiz.id, quiz.title)"
+                                        type="button"
+                                        class="px-3 py-1.5 rounded bg-rose-900 hover:bg-rose-800 text-xs text-rose-200"
+                                    >
+                                        Eliminar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </template>
+
+                <!-- lista principal de grupos del profe -->
+                <template v-else>
+                    <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
+                        <h2 class="text-xl font-semibold text-white">Crear Nuevo Grupo</h2>
+                        <div class="grid gap-3">
+                            <input
+                                v-model="newGroup.name"
+                                type="text"
+                                placeholder="Nombre del grupo (ej. Cómputo en la Nube 7A)"
+                                class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
+                            />
+                            <input
+                                v-model="newGroup.description"
+                                type="text"
+                                placeholder="Descripción corta (opcional)"
+                                class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
+                            />
+                        </div>
+                        <button
+                            type="button"
+                            :disabled="isCreatingGroup"
+                            @click="createGroup"
+                            class="px-6 py-2 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold"
+                        >
+                            {{ isCreatingGroup ? 'Creando...' : 'Crear Grupo' }}
+                        </button>
+                        <p v-if="groupFeedback" :class="groupIsError ? 'text-rose-400' : 'text-emerald-400'" class="text-sm">
+                            {{ groupFeedback }}
+                        </p>
+                    </section>
+
+                    <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
+                        <h2 class="text-xl font-semibold text-white">Mis Grupos ({{ groups.length }})</h2>
+                        <div v-if="groups.length === 0" class="text-sm text-slate-400">
+                            Todavía no tienes grupos. Crea uno arriba para empezar a subir exámenes.
+                        </div>
+                        <div v-else class="grid gap-3">
+                            <div
+                                v-for="group in groups"
+                                :key="group.id"
+                                class="p-4 bg-slate-900 rounded-lg border border-slate-700 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3"
+                            >
+                                <div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <h3 class="font-bold text-indigo-300">{{ group.name }}</h3>
+                                        <span class="px-2.5 py-0.5 rounded bg-indigo-950 border border-indigo-700 text-xs font-mono text-indigo-200">
+                                            Código: {{ group.code }}
+                                        </span>
+                                    </div>
+                                    <p v-if="group.description" class="text-sm text-slate-400 mt-1">{{ group.description }}</p>
+                                    <p class="text-xs text-slate-500 mt-1">
+                                        {{ group.student_count }} alumnos · {{ group.quiz_count }} exámenes
+                                    </p>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <button
+                                        type="button"
+                                        @click="openedGroup = group"
+                                        class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white"
+                                    >
+                                        Entrar al grupo →
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="copyGroupCode(group.code)"
+                                        class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-slate-200"
+                                    >
+                                        {{ copiedCode === group.code ? '¡Copiado!' : 'Copiar código' }}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="deleteGroup(group.id, group.name)"
+                                        class="px-3 py-1.5 rounded bg-rose-900 hover:bg-rose-800 text-xs text-rose-200"
+                                    >
+                                        Eliminar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </template>
             </div>
 
             <!-- ==================== VISTA PROFESOR: CUESTIONARIOS ==================== -->
@@ -247,14 +332,14 @@
                     <template v-else>
                         <div class="grid gap-4">
                             <div>
-                                <label class="block text-xs text-slate-400 mb-1">Grupo al que pertenece:</label>
+                                <label class="block text-xs text-slate-400 mb-1">Grupo:</label>
                                 <select
                                     v-model.number="newQuiz.group_id"
                                     class="w-full p-3 rounded bg-slate-900 border border-slate-700 text-white"
                                 >
                                     <option :value="0" disabled>Selecciona un grupo...</option>
                                     <option v-for="g in groups" :key="g.id" :value="g.id">
-                                        {{ g.name }} ({{ g.code }})
+                                        {{ g.name }}
                                     </option>
                                 </select>
                             </div>
@@ -359,91 +444,8 @@
 
             <!-- ==================== VISTA ALUMNO: GRUPOS Y EXAMENES ==================== -->
             <div v-else-if="activeTab === 'take'" class="space-y-6">
-                <!-- si NO esta contestando ningun examen, muestra grupos y lista -->
-                <template v-if="!activeQuiz">
-                    <!-- unirse a un grupo con codigo -->
-                    <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-3">
-                        <h2 class="text-lg font-semibold text-white">Unirme a un grupo</h2>
-                        <div class="flex gap-3">
-                            <input
-                                v-model="joinCode"
-                                type="text"
-                                placeholder="Escribe el código que te dio tu profesor (ej. A7K9P2)"
-                                @keyup.enter="joinGroup"
-                                class="flex-1 p-3 rounded bg-slate-900 border border-slate-700 text-white uppercase"
-                            />
-                            <button
-                                type="button"
-                                :disabled="isJoiningGroup"
-                                @click="joinGroup"
-                                class="px-5 py-2 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold"
-                            >
-                                {{ isJoiningGroup ? 'Uniendo...' : 'Unirme' }}
-                            </button>
-                        </div>
-                        <p v-if="joinFeedback" :class="joinIsError ? 'text-rose-400' : 'text-emerald-400'" class="text-sm">
-                            {{ joinFeedback }}
-                        </p>
-                    </section>
-
-                    <!-- grupos del estudiante -->
-                    <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
-                        <div class="flex justify-between items-center">
-                            <h2 class="text-lg font-semibold text-white">Mis Grupos ({{ groups.length }})</h2>
-                            <button
-                                v-if="selectedGroupFilter !== 0"
-                                type="button"
-                                @click="selectedGroupFilter = 0"
-                                class="text-xs text-indigo-300 hover:underline"
-                            >
-                                Ver exámenes de todos
-                            </button>
-                        </div>
-                        <div v-if="groups.length === 0" class="text-sm text-slate-400">
-                            Aún no estás en ningún grupo. Pide el código a tu profesor e ingrésalo arriba.
-                        </div>
-                        <div v-else class="grid sm:grid-cols-2 gap-3">
-                            <button
-                                v-for="g in groups"
-                                :key="g.id"
-                                type="button"
-                                @click="selectedGroupFilter = selectedGroupFilter === g.id ? 0 : g.id"
-                                :class="selectedGroupFilter === g.id ? 'border-emerald-500 bg-slate-900' : 'border-slate-700 bg-slate-900/70'"
-                                class="p-4 rounded-lg border text-left space-y-1 transition"
-                            >
-                                <p class="font-bold text-indigo-300">{{ g.name }}</p>
-                                <p class="text-xs text-slate-400">Prof. {{ g.teacher_name }}</p>
-                                <p class="text-xs text-emerald-400">{{ g.quiz_count }} exámenes disponibles</p>
-                            </button>
-                        </div>
-                    </section>
-
-                    <!-- examenes disponibles -->
-                    <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
-                        <h2 class="text-lg font-semibold text-white">Exámenes Disponibles ({{ filteredQuizzes.length }})</h2>
-                        <p v-if="takeError" class="text-sm text-rose-400">{{ takeError }}</p>
-                        <div v-if="filteredQuizzes.length === 0" class="text-sm text-slate-400">
-                            No hay exámenes disponibles en tu selección actual.
-                        </div>
-                        <div v-else class="space-y-3">
-                            <div v-for="quiz in filteredQuizzes" :key="quiz.id" class="p-4 bg-slate-900 rounded-lg border border-slate-700 flex justify-between items-center gap-3">
-                                <div>
-                                    <h3 class="font-bold text-indigo-300">{{ quiz.title }}</h3>
-                                    <p class="text-sm text-slate-400">{{ quiz.description }}</p>
-                                    <p class="text-xs text-slate-500 mt-1">
-                                        {{ quiz.group_name }} · Prof. {{ quiz.teacher_name }} · {{ quiz.question_count }} preguntas
-                                    </p>
-                                </div>
-                                <button @click="startQuiz(quiz.id)" type="button" class="px-4 py-2 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white">
-                                    Iniciar
-                                </button>
-                            </div>
-                        </div>
-                    </section>
-                </template>
-
-                <!-- si YA abrio un examen para resolverlo -->
-                <section v-else class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-5">
+                <!-- 1) si YA abrio un examen para resolverlo -->
+                <section v-if="activeQuiz" class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-5">
                     <p v-if="takeError" class="text-sm text-rose-400">{{ takeError }}</p>
 
                     <!-- resultado calificado por el backend -->
@@ -468,7 +470,7 @@
                                 Contestar de nuevo
                             </button>
                             <button @click="exitActiveQuiz" type="button" class="px-4 py-2 rounded bg-slate-700 hover:bg-slate-600 text-sm font-medium">
-                                Volver a mis exámenes
+                                Volver al grupo
                             </button>
                         </div>
                     </div>
@@ -500,6 +502,111 @@
                         </button>
                     </div>
                 </section>
+
+                <!-- 2) vista dedicada cuando el alumno entra a un grupo -->
+                <template v-else-if="openedGroup">
+                    <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-3">
+                        <button
+                            type="button"
+                            @click="openedGroup = null"
+                            class="text-xs text-emerald-400 hover:underline"
+                        >
+                            ← Volver a mis grupos
+                        </button>
+                        <div>
+                            <h2 class="text-2xl font-bold text-white">{{ openedGroup.name }}</h2>
+                            <p class="text-sm text-indigo-300 mt-0.5">Prof. {{ openedGroup.teacher_name }}</p>
+                            <p v-if="openedGroup.description" class="text-sm text-slate-400 mt-1">
+                                {{ openedGroup.description }}
+                            </p>
+                        </div>
+                    </section>
+
+                    <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
+                        <h3 class="text-lg font-semibold text-white">
+                            Exámenes de este grupo ({{ openedGroupQuizzes.length }})
+                        </h3>
+                        <p v-if="takeError" class="text-sm text-rose-400">{{ takeError }}</p>
+
+                        <div v-if="openedGroupQuizzes.length === 0" class="text-sm text-slate-400">
+                            Tu profesor todavía no ha publicado exámenes en este grupo.
+                        </div>
+
+                        <div v-else class="space-y-3">
+                            <div
+                                v-for="quiz in openedGroupQuizzes"
+                                :key="quiz.id"
+                                class="p-4 bg-slate-900 rounded-lg border border-slate-700 flex justify-between items-center gap-3"
+                            >
+                                <div>
+                                    <h4 class="font-bold text-indigo-300">{{ quiz.title }}</h4>
+                                    <p class="text-sm text-slate-400">{{ quiz.description }}</p>
+                                    <p class="text-xs text-slate-500 mt-1">
+                                        {{ quiz.question_count }} preguntas
+                                    </p>
+                                </div>
+                                <button
+                                    @click="startQuiz(quiz.id)"
+                                    type="button"
+                                    class="px-4 py-2 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white"
+                                >
+                                    Iniciar
+                                </button>
+                            </div>
+                        </div>
+                    </section>
+                </template>
+
+                <!-- 3) lista principal de grupos del alumno + unirse con codigo -->
+                <template v-else>
+                    <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-3">
+                        <h2 class="text-lg font-semibold text-white">Unirme a un grupo</h2>
+                        <div class="flex gap-3">
+                            <input
+                                v-model="joinCode"
+                                type="text"
+                                placeholder="Escribe el código que te dio tu profesor (ej. A7K9P2)"
+                                @keyup.enter="joinGroup"
+                                class="flex-1 p-3 rounded bg-slate-900 border border-slate-700 text-white uppercase"
+                            />
+                            <button
+                                type="button"
+                                :disabled="isJoiningGroup"
+                                @click="joinGroup"
+                                class="px-5 py-2 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold"
+                            >
+                                {{ isJoiningGroup ? 'Uniendo...' : 'Unirme' }}
+                            </button>
+                        </div>
+                        <p v-if="joinFeedback" :class="joinIsError ? 'text-rose-400' : 'text-emerald-400'" class="text-sm">
+                            {{ joinFeedback }}
+                        </p>
+                    </section>
+
+                    <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
+                        <h2 class="text-lg font-semibold text-white">Mis Grupos ({{ groups.length }})</h2>
+                        <div v-if="groups.length === 0" class="text-sm text-slate-400">
+                            Aún no estás en ningún grupo. Pide el código a tu profesor e ingrésalo arriba.
+                        </div>
+                        <div v-else class="grid sm:grid-cols-2 gap-3">
+                            <div
+                                v-for="g in groups"
+                                :key="g.id"
+                                @click="openedGroup = g"
+                                class="p-4 rounded-lg border border-slate-700 hover:border-emerald-500 bg-slate-900 cursor-pointer space-y-2 transition"
+                            >
+                                <div>
+                                    <p class="font-bold text-indigo-300">{{ g.name }}</p>
+                                    <p class="text-xs text-slate-400">Prof. {{ g.teacher_name }}</p>
+                                </div>
+                                <div class="flex justify-between items-center pt-1">
+                                    <span class="text-xs text-emerald-400">{{ g.quiz_count }} exámenes</span>
+                                    <span class="text-xs text-slate-300 font-medium">Entrar →</span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </template>
             </div>
 
             <!-- ==================== VISTA HISTORIAL DE RESULTADOS ==================== -->
@@ -586,8 +693,9 @@ const authForm = reactive({
 const authError = ref('');
 const isAuthenticating = ref(false);
 
-// navegacion y filtros
+// navegacion, grupo abierto y filtros
 const activeTab = ref<'groups' | 'manage' | 'take' | 'history'>('groups');
+const openedGroup = ref<any>(null);
 const selectedGroupFilter = ref<number>(0);
 const historyGroupFilter = ref<number>(0);
 
@@ -631,6 +739,12 @@ const filteredQuizzes = computed(() => {
     return quizzes.value.filter((q: any) => q.group_id === selectedGroupFilter.value);
 });
 
+// examenes que pertenecen unicamente al grupo abierto
+const openedGroupQuizzes = computed(() => {
+    if (!openedGroup.value) return [];
+    return quizzes.value.filter((q: any) => q.group_id === openedGroup.value.id);
+});
+
 const createBlankQuestion = () => ({
     question_text: '',
     points: 10,
@@ -651,6 +765,24 @@ const newQuiz = reactive({
 const switchAuthMode = (mode: 'login' | 'register') => {
     authMode.value = mode;
     authError.value = '';
+};
+
+const openTeacherGroupsTab = () => {
+    activeTab.value = 'groups';
+    openedGroup.value = null;
+};
+
+const openManageTab = () => {
+    activeTab.value = 'manage';
+    openedGroup.value = null;
+};
+
+const openStudentGroupsTab = () => {
+    activeTab.value = 'take';
+    openedGroup.value = null;
+    activeQuiz.value = null;
+    attemptResult.value = null;
+    takeError.value = '';
 };
 
 const addQuestion = () => {
@@ -680,9 +812,13 @@ const fetchGroups = async () => {
         groups.value = await $fetch(`${apiBase}/api/groups`, {
             headers: getAuthHeaders()
         });
-        // si el profe solo tiene un grupo o no ha elegido, preselecciona el primero
         if (currentUser.value?.role === 'teacher' && groups.value.length > 0 && newQuiz.group_id === 0) {
             newQuiz.group_id = groups.value[0].id;
+        }
+        // actualiza contadores si hay un grupo abierto
+        if (openedGroup.value) {
+            const refreshed = groups.value.find((g: any) => g.id === openedGroup.value.id);
+            openedGroup.value = refreshed || null;
         }
     } catch (e: any) {
         if (e?.statusCode === 401) logout();
@@ -742,6 +878,7 @@ const submitAuth = async () => {
         localStorage.setItem('quizcloud_user', JSON.stringify(res.user));
 
         authForm.password = '';
+        openedGroup.value = null;
         selectedGroupFilter.value = 0;
         historyGroupFilter.value = 0;
         activeTab.value = res.user.role === 'teacher' ? 'groups' : 'take';
@@ -762,6 +899,7 @@ const logout = () => {
     groups.value = [];
     quizzes.value = [];
     attempts.value = [];
+    openedGroup.value = null;
     activeQuiz.value = null;
     attemptResult.value = null;
     individualResult.value = null;
@@ -803,6 +941,7 @@ const copyGroupCode = async (code: string) => {
 
 const goCreateQuizForGroup = (groupId: number) => {
     newQuiz.group_id = groupId;
+    openedGroup.value = null;
     activeTab.value = 'manage';
 };
 
@@ -813,6 +952,7 @@ const deleteGroup = async (id: number, name: string) => {
             method: 'DELETE',
             headers: getAuthHeaders()
         });
+        if (openedGroup.value?.id === id) openedGroup.value = null;
         if (newQuiz.group_id === id) newQuiz.group_id = 0;
         if (selectedGroupFilter.value === id) selectedGroupFilter.value = 0;
         await loadAllData();
@@ -942,6 +1082,7 @@ const submitAttempt = async () => {
 
 const openHistoryTab = async () => {
     activeTab.value = 'history';
+    openedGroup.value = null;
     individualResult.value = null;
     await fetchAttempts();
 };
