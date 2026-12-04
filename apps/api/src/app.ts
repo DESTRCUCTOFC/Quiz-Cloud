@@ -84,7 +84,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
     }
 });
 
-// ==================== CUENTAS (AUTH) ====================
+//  CUENTAS (AUTH) 
 
 // crear cuenta nueva de profesor o alumno
 app.post('/api/auth/register', async (req: Request, res: Response) => {
@@ -203,7 +203,7 @@ app.get('/api/auth/me', verificarToken, (req: AuthRequest, res: Response) => {
     res.json({ user: req.user });
 });
 
-// ==================== GRUPOS ====================
+//GRUPOS 
 
 // trae los grupos (profe ve los suyos, alumno ve en los que esta inscrito)
 app.get('/api/groups', verificarToken, async (req: AuthRequest, res: Response) => {

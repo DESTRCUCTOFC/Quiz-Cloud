@@ -153,7 +153,7 @@
                 </nav>
             </header>
 
-            <!-- ==================== VISTA PROFESOR: GRUPOS ==================== -->
+            <!-- VISTA PROFESOR: grupos-->
             <div v-if="activeTab === 'groups' && currentUser.role === 'teacher'" class="space-y-8">
                 <!-- vista dedicada cuando el profe entra a un grupo -->
                 <template v-if="openedGroup">
@@ -320,7 +320,7 @@
                 </template>
             </div>
 
-            <!-- ==================== VISTA PROFESOR: CUESTIONARIOS ==================== -->
+            <!-- VISTA PROFESOR: cuestionarios  -->
             <div v-else-if="activeTab === 'manage' && currentUser.role === 'teacher'" class="space-y-8">
                 <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
                     <h2 class="text-xl font-semibold text-white">Crear Nuevo Cuestionario</h2>
@@ -454,7 +454,7 @@
                 </section>
             </div>
 
-            <!-- ==================== VISTA ALUMNO: GRUPOS Y EXAMENES ==================== -->
+            <!-- VISTA ALUMNO: grupo sy examens -->
             <div v-else-if="activeTab === 'take'" class="space-y-6">
                 <!-- 1) si YA abrio un examen para resolverlo -->
                 <section v-if="activeQuiz" class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-5">
@@ -523,7 +523,7 @@
                     </div>
                 </section>
 
-                <!-- 2) vista dedicada cuando el alumno entra a un grupo -->
+                <!-- vista dedicada cuando el alumno entra a un grupo -->
                 <template v-else-if="openedGroup">
                     <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-3">
                         <button
@@ -593,7 +593,7 @@
                     </section>
                 </template>
 
-                <!-- 3) lista principal de grupos del alumno + unirse con codigo -->
+                <!--  lista principal de grupos del alumno + unirse con codigo -->
                 <template v-else>
                     <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-3">
                         <h2 class="text-lg font-semibold text-white">Unirme a un grupo</h2>
@@ -645,7 +645,7 @@
                 </template>
             </div>
 
-            <!-- ==================== VISTA HISTORIAL DE RESULTADOS ==================== -->
+            <!-- VISTA HISTORIAL DE RESULTADOS  -->
             <section v-else class="bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-4">
                 <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
                     <h2 class="text-xl font-semibold text-white">
@@ -1067,7 +1067,7 @@ const saveQuiz = async () => {
             headers: getAuthHeaders(),
             body: newQuiz
         });
-        feedback.value = '¡Cuestionario guardado en PostgreSQL!';
+        feedback.value = '¡Cuestionario guardado exitosamente';
         newQuiz.title = '';
         newQuiz.description = '';
         newQuiz.time_limit_minutes = 10;
